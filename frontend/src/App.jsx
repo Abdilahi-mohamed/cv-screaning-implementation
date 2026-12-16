@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { Archive, BriefcaseBusiness, CalendarDays, CircleCheck, CircleDashed, CircleX, ClipboardCheck, Clock3, Download, ExternalLink, LayoutDashboard, Link2, Plus, Printer, Search, Settings as SettingsIcon, Sparkles, Upload, Users } from 'lucide-react';
-
+import { FormBuilder, JobPreview } from './FormBuilder.jsx';
 const LoginPage = lazy(() => import('./LoginPage.jsx'));
 const LandingPage = lazy(() => import('./LandingPage.jsx'));
 const CompanyRegistrationPage = lazy(() => import('./CompanyRegistrationPage.jsx'));
@@ -158,6 +158,7 @@ function App() {
     <BrowserRouter>
       <Suspense fallback={null}>
         <Routes>
+          {import.meta.env.DEV && <Route path="/preview/create-job" element={<LocalJobPreview />} />}
           <Route path="/" element={<LandingPage />} />
           <Route path="/register" element={<CompanyRegistrationPage />} />
           <Route path="/login" element={<LoginPage />} />
@@ -780,33 +781,82 @@ function RichTextEditor({ value, onChange }) {
   );
 }
 
-function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspaceName }) {
-  const [jobs, setJobs] = useState([]);
-  const [jobId, setJobId] = useState('');
-  const [loading, setLoading] = useState(true);
+function fieldError(fields) {
+  for (const f of fields) {
+    if (!f.label) return 'Enter a title for every field.';
+    if (['select','radio','multiselect'].includes(f.type) && (!f.options.length || new Set(f.options).size !== f.options.length)) return 'Enter unique options for ' + f.label;
+  }
+  return '';
+}
+
+const previewKey = 'cv-screening.builder.v1';
+function readPreviewJobs() {
+  try {
+    const items = JSON.parse(localStorage.getItem(previewKey) || '[]');
+    return Array.isArray(items) ? items : [];
+  } catch { return []; }
+}
+
+export function LocalJobPreview() {
+  const [hash, setHash] = useState(window.location.hash);
+  const [form, setForm] = useState(false);
+  useEffect(() => {
+    const change = () => { setHash(window.location.hash); setForm(false); };
+    window.addEventListener('hashchange', change);
+    return () => window.removeEventListener('hashchange', change);
+  }, []);
+  const candidate = hash.startsWith('#job/');
+  const saved = candidate && readPreviewJobs().find(j => j.job_id === hash.slice(5) && j.status === 'active');
+  return <div className="fb-demo">
+    <header className="fb-top"><span><BriefcaseBusiness size={20}/> CV Screening</span>
+      {candidate ? <a href="#builder">← Back to editor</a> : <small>Local workspace</small>}
+    </header>
+    {!candidate ? <JobLinkPage primaryBrandColor="#5442ce" companyName="Hilaac Tech" localDemo /> :
+      !saved ? <p>This preview is unavailable. Open the saved job in the same browser.</p> :
+      <div className="focus-builder fb-reader">
+        <JobPreview fields={saved.application_fields} company={saved.company_name} title={saved.title}
+          location={[saved.location,saved.job_type].filter(Boolean).join(' · ')} logo={saved.brand_logo_url}
+          color={saved.brand_color} description={previewDescription(saved.description)}
+          requirements={[...saved.required_skills,...saved.required_qualifications,saved.required_experience,...saved.other_requirements]}
+          showForm={form} onSwitch={()=>{ setForm(!form); window.scrollTo(0,0); }} />
+      </div>}
+  </div>;
+}
+
+function previewDescription(html) {
+  return plainText(html.replace(/<br\s*\/?>|<\/p>|<\/div>|<\/li>/gi, '\n'));
+}
+
+function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspaceName, localDemo = false }) {
+  const [jobs, setJobs] = useState(() => localDemo ? readPreviewJobs() : []);
+  const initial = localDemo ? jobs[0] : null;
+  const [jobId, setJobId] = useState(initial?.job_id || '');
+  const [loading, setLoading] = useState(!localDemo);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [companyName, setCompanyName] = useState(workspaceName || '');
-  const [brandColor, setBrandColor] = useState(primaryBrandColor);
+  const [title, setTitle] = useState(initial?.title ?? (localDemo ? 'Cloud Engineer' : ''));
+  const [description, setDescription] = useState(initial?.description ?? (localDemo ? 'Build reliable cloud infrastructure for our platform team.' : ''));
+  const [companyName, setCompanyName] = useState(initial?.company_name || workspaceName || '');
+  const [brandColor, setBrandColor] = useState(initial?.brand_color || primaryBrandColor);
   const [logoFile, setLogoFile] = useState(null);
-  const [logoPreview, setLogoPreview] = useState('');
-  const [jobLocation, setJobLocation] = useState('');
-  const [jobType, setJobType] = useState('Full time');
-  const [requiredSkills, setRequiredSkills] = useState([]);
+  const [logoPreview, setLogoPreview] = useState(initial?.brand_logo_url || '');
+  const [jobLocation, setJobLocation] = useState(initial?.location ?? (localDemo ? 'Hargeisa' : ''));
+  const [jobType, setJobType] = useState(initial?.job_type || 'Full time');
+  const [requiredSkills, setRequiredSkills] = useState(initial?.required_skills ?? (localDemo ? ['AWS', 'Linux', 'Terraform'] : []));
   const [skillInput, setSkillInput] = useState('');
-  const [qualifications, setQualifications] = useState('');
-  const [jobExperience, setJobExperience] = useState('');
-  const [otherRequirements, setOtherRequirements] = useState('');
-  const [applicationFields, setApplicationFields] = useState(defaultApplicationFields);
-  const [draggedFieldId, setDraggedFieldId] = useState('');
-  const [jobStatus, setJobStatus] = useState('active');
+  const [qualifications, setQualifications] = useState(initial?.required_qualifications.join('\n') || '');
+  const [jobExperience, setJobExperience] = useState(initial?.required_experience || '');
+  const [otherRequirements, setOtherRequirements] = useState(initial?.other_requirements.join('\n') || '');
+  const [applicationFields, setApplicationFields] = useState(initial?.application_fields || defaultApplicationFields);
+  const [tab, setTab] = useState(localDemo ? 2 : 0);
+  const [jobStatus, setJobStatus] = useState(initial?.status || 'active');
+  const [previewOnly, setPreviewOnly] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
     let active = true;
+    if (localDemo) return;
     axios.get(`${API_URL}/jobs`)
       .then(({ data }) => {
         if (active) setJobs(Array.isArray(data) ? data : []);
@@ -816,7 +866,7 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [localDemo]);
 
   const selectedJob = jobs.find((job) => job.job_id === jobId);
   const loadJobIntoEditor = (job) => {
@@ -854,42 +904,10 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
     if (logoPreview.startsWith('blob:')) URL.revokeObjectURL(logoPreview);
   }, [logoPreview]);
 
-  const jobPageLink = selectedJob
+  const jobPageLink = selectedJob && !localDemo
     ? new URL(`/apply/${encodeURIComponent(selectedJob.job_id)}`, window.location.origin).toString()
     : '';
-  const applicationLink = selectedJob
-    ? new URL(`/apply/${encodeURIComponent(selectedJob.job_id)}/form#application-form`, window.location.origin).toString()
-    : '';
-
-  const updateField = (fieldId, updates) => {
-    setApplicationFields((fields) => fields.map((field) => field.id === fieldId ? { ...field, ...updates } : field));
-  };
-
-  const moveApplicationField = (targetId) => {
-    if (!draggedFieldId || draggedFieldId === targetId) return;
-    setApplicationFields((fields) => {
-      const sourceIndex = fields.findIndex((field) => field.id === draggedFieldId);
-      const targetIndex = fields.findIndex((field) => field.id === targetId);
-      if (sourceIndex < 0 || targetIndex < 0) return fields;
-      const nextFields = [...fields];
-      const [movedField] = nextFields.splice(sourceIndex, 1);
-      nextFields.splice(targetIndex, 0, movedField);
-      return nextFields;
-    });
-    setDraggedFieldId('');
-  };
-
-  const addField = (type) => {
-    const id = `field_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setApplicationFields((fields) => [...fields, {
-      id,
-      key: id,
-      label: type === 'file' ? 'Upload document' : type === 'image' ? 'Upload image' : type === 'number' ? 'Number' : 'Text answer',
-      type,
-      required: false,
-      options: [],
-    }]);
-  };
+  const applicationLink = localDemo ? window.location.href.split('#')[0] + '#job/' + jobId : jobPageLink;
 
   const copyLink = async () => {
     try {
@@ -911,18 +929,20 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
 
   const saveJob = async (event) => {
     event.preventDefault();
+    setPreviewOnly(false);
+    setSuccess('');
     const nextStatus = event.nativeEvent.submitter?.value === 'draft' ? 'draft' : 'active';
-    if (!title.trim() || !description.trim()) {
-      setError('Enter a job title and description before saving.');
+    if (!title.trim() || !plainText(description).trim()) {
+      setTab(0); setError('Enter a job title and description before saving.');
       return;
     }
-    const fields = applicationFields.map(({ id, key, label, type, required, options }) => ({
-      id, key, label: label.trim(), type, required: Boolean(required), options: options || [],
+    const fields = applicationFields.map(field => ({
+      ...field, label: field.label.trim(), required: Boolean(field.required),
+      options: (field.options || []).map(option => option.trim()).filter(Boolean),
     }));
-    if (fields.some((field) => !field.label)) {
-      setError('Every application question needs a label.');
-      return;
-    }
+    const invalid = fieldError(fields);
+    if (invalid) { setError(invalid); setTab(2); return; }
+    if (!/^#[0-9a-f]{6}$/i.test(brandColor)) { setError('Enter a six-digit brand colour.'); setTab(1); return; }
     const skills = requiredSkills;
     const qualificationList = qualifications.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
     const descriptionText = plainText(description);
@@ -947,6 +967,32 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
         weights: selectedJob?.rubric?.weights || { skills: 40, experience: 30, education: 15, communication: 15 },
       },
     };
+    if (localDemo) {
+      setSaving(true);
+      setSuccess('');
+      setCopied(false);
+      try {
+      const saved = { ...payload, job_id: jobId || crypto.randomUUID(), brand_logo_url: selectedJob?.brand_logo_url || '' };
+      if (logoFile) {
+        const reader = new FileReader();
+        saved.brand_logo_url = await new Promise((resolve,reject) => {
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(logoFile);
+        });
+      }
+      const list = [saved, ...readPreviewJobs().filter(item=>item.job_id!==saved.job_id)];
+      localStorage.setItem(previewKey, JSON.stringify(list));
+      setJobs(list);
+      setJobId(saved.job_id);
+      setJobStatus(nextStatus);
+      setError('');
+      setSuccess(nextStatus === 'draft' ? 'Draft saved in this browser.' : 'Preview link ready. Open it in this browser.');
+      } catch {
+        setError('Could not save locally. Check browser storage or try a smaller logo.');
+      } finally { setSaving(false); }
+      return;
+    }
     setSaving(true);
     setError('');
     setSuccess('');
@@ -985,18 +1031,31 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
   };
 
   return (
-    <div className="app-page job-builder-page">
+    <div className={'app-page job-builder-page focus-builder' + (previewOnly ? ' fb-expanded' : '')}>
       <div className="job-builder-heading">
-        <div><p className="job-builder-eyebrow">Job link builder</p><h1>Create a job</h1><p>Write the job, set what the AI scores against, and build the application form.</p></div>
+        <div><p className="job-builder-eyebrow">{localDemo ? 'Local preview · No publishing' : 'Hiring workspace'}</p><h1>Create a job</h1><p>Write the job, set what the AI scores against, and build the application form.</p></div>
         <label className="job-builder-start"><span>Start from</span><select value={jobId} onChange={(event) => {
           const nextJobId = event.target.value;
           setJobId(nextJobId);
           loadJobIntoEditor(jobs.find((job) => job.job_id === nextJobId) || null);
         }} disabled={loading}><option value="">A new job</option>{jobs.map((job) => <option key={job.job_id} value={job.job_id}>{job.title}{job.status === 'draft' ? ' (Draft)' : ''}</option>)}</select></label>
       </div>
+      <div className="fb-tools">
+        <button type="button" onClick={()=>setPreviewOnly(!previewOnly)}>{previewOnly ? '← Edit job' : 'View candidate preview'}</button>
+        {localDemo && !previewOnly && <button type="submit" form="job-create-form" value="active" disabled={saving}>Save &amp; create link</button>}
+      </div>
+      {error && <p role="alert" className="job-builder-alert is-error">{error}</p>}
+      {success && <p role="status" className="job-builder-alert is-success">{success}</p>}
+      {localDemo && selectedJob?.status==='active' && <div className="fb-tools fb-link">
+        <input aria-label="Local preview link" value={applicationLink} readOnly onFocus={e=>e.target.select()}/>
+        <button type="button" onClick={copyLink}>{copied?'Copied':'Copy link'}</button>
+        <a href={applicationLink} target="_blank" rel="noreferrer">Open saved job ↗</a>
+      </div>}
       <div className="job-builder-layout">
         <form id="job-create-form" className="job-builder-sections" onSubmit={saveJob}>
-          <section className="job-builder-card">
+          <div className="fb-tabs">{['Job details','Branding','Form builder'].map((name,i)=>
+            <button key={name} type="button" aria-pressed={tab===i} onClick={()=>setTab(i)}>{name}</button>)}</div>
+          {tab === 0 && <><section className="job-builder-card">
             <div className="job-builder-section-heading"><span className="job-builder-step">1</span><div><h2>Job details</h2><p>Candidates see this on the public job page.</p></div></div>
             <label className="job-builder-field"><span>Job title</span><input value={title} onChange={(event) => setTitle(event.target.value)} required placeholder="e.g. Human Resources Officer" /></label>
             <div className="job-builder-grid-two">
@@ -1019,50 +1078,37 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
               <label className="job-builder-field"><span>Minimum experience</span><select value={jobExperience} onChange={(event) => setJobExperience(event.target.value)}><option value="">Select experience</option><option value="2 years">2 yrs</option><option value="3 years">3 yrs</option><option value="5 years">5 yrs</option><option value="7+ years">7+ yrs</option></select></label>
             </div>
             <label className="job-builder-field"><span>Custom criteria <small>(optional)</small></span><textarea rows="3" value={otherRequirements} onChange={(event) => setOtherRequirements(event.target.value)} placeholder="e.g. Speaks Somali and English. Has worked in an NGO." /></label>
-          </section>
+          </section></>}
 
-          <section className="job-builder-card">
+          {tab === 1 && <section className="job-builder-card">
             <div className="job-builder-section-heading"><span className="job-builder-step">3</span><div><h2>Company branding</h2><p>Shown on the public application form.</p></div></div>
             <div className="job-builder-grid-two">
-              <label className="job-builder-field"><span>Company name</span><input value={companyName} readOnly /></label>
+              <label className="job-builder-field"><span>Company name</span><input value={companyName} readOnly={!localDemo} onChange={e=>setCompanyName(e.target.value)} /></label>
               <label className="job-builder-field"><span>Brand colour</span><span className="job-builder-color"><input type="color" value={brandColor} onChange={(event) => setBrandColor(event.target.value)} aria-label="Brand colour" /><input value={brandColor} onChange={(event) => /^#[0-9a-f]{0,6}$/i.test(event.target.value) && setBrandColor(event.target.value)} aria-label="Brand colour hex" /></span></label>
             </div>
             <div className="job-builder-field"><span>Company logo</span><label className="job-builder-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); selectLogo(event.dataTransfer.files?.[0]); }}><input type="file" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" onChange={(event) => selectLogo(event.target.files?.[0])} /><span>↑</span><span>Drop a logo or <strong>browse</strong></span><small>JPG, PNG, WebP, GIF · up to 5 MB</small></label>
               {logoPreview && <img src={logoPreview} alt="Company logo preview" className="job-builder-logo-preview" />}
             </div>
-          </section>
+            <div className="fb-group">{['#5442ce','#086456','#164f9f','#963464','#f4bb53','#17243d'].map(c=>
+              <button type="button" className="fb-swatch" key={c} aria-label={'Use '+c} aria-pressed={c===brandColor} style={{background:c}} onClick={()=>setBrandColor(c)}/>)}</div>
+          </section>}
 
-          <section className="job-builder-card">
-            <div className="job-builder-section-heading"><span className="job-builder-step">4</span><div><h2>Application form</h2><p>Name, email and CV are always required.</p></div></div>
-            <div className="job-builder-application-fields">{applicationFields.map((field) => (
-              <div key={field.id} className="job-builder-application-row" onDragOver={(event) => event.preventDefault()} onDrop={() => moveApplicationField(field.id)}><span className="job-builder-grip" draggable onDragStart={() => setDraggedFieldId(field.id)} onDragEnd={() => setDraggedFieldId('')} title="Drag to reorder">⋮⋮</span>
-                <input aria-label="Field label" value={field.label} onChange={(event) => updateField(field.id, { label: event.target.value })} />
-                <select aria-label="Field type" value={field.type} disabled={['candidate_name', 'candidate_email', 'cv_file'].includes(field.key)} onChange={(event) => updateField(field.id, { type: event.target.value })}>
-                  <option value="text">Text</option><option value="email">Email</option><option value="tel">Phone</option><option value="url">Link</option><option value="number">Number</option><option value="textarea">Long answer</option><option value="file">Document upload</option><option value="image">Image upload</option><option value="select">Dropdown</option>
-                </select>
-                {['candidate_name', 'candidate_email', 'cv_file'].includes(field.key) ? <span className="job-builder-locked">Always required</span> : <label className="job-builder-required"><input type="checkbox" checked={Boolean(field.required)} onChange={(event) => updateField(field.id, { required: event.target.checked })} />Required</label>}
-                <button type="button" className="job-builder-remove-field" aria-label={`Remove ${field.label}`} disabled={['candidate_name', 'candidate_email', 'cv_file'].includes(field.key)} onClick={() => setApplicationFields((fields) => fields.filter((item) => item.id !== field.id))}>⌫</button>
-                {field.type === 'select' && <input className="job-builder-options" aria-label={`${field.label} dropdown options`} value={(field.options || []).join(', ')} onChange={(event) => updateField(field.id, { options: event.target.value.split(',').map((option) => option.trim()).filter(Boolean) })} placeholder="Dropdown options, comma separated" />}
-              </div>
-            ))}</div>
-            <div className="job-builder-add-fields"><span>Add a field:</span><button type="button" onClick={() => addField('file')}>+ Document</button><button type="button" onClick={() => addField('image')}>+ Image</button><button type="button" onClick={() => addField('text')}>+ Text</button><button type="button" onClick={() => addField('number')}>+ Number</button></div>
+          {tab === 2 && <FormBuilder key={jobId} fields={applicationFields} setFields={setApplicationFields} />}
+          <section className="job-builder-card job-builder-checklist">
+            <div className="job-builder-actions"><button type="submit" form="job-create-form" value="active" className="job-builder-primary" disabled={saving}>{saving ? 'Saving…' : localDemo ? 'Save & create link' : jobStatus === 'draft' ? 'Publish job and form' : 'Create job and form'}</button><button type="submit" form="job-create-form" value="draft" className="job-builder-secondary" disabled={saving}>Save draft</button></div>
+            <p className="job-builder-note">{localDemo ? 'Saved on this browser only. No public posting.' : 'You get a public link to share once the job is published.'}</p>
           </section>
-          {error && <p role="alert" className="job-builder-alert is-error">{error}</p>}
-          {success && <p role="status" className="job-builder-alert is-success">{success}</p>}
-        </form>
-        <aside className="job-builder-sticky">
-          <section className="job-builder-card job-builder-checklist"><p className="job-builder-eyebrow">Checklist</p>
-            <p>{title.trim() ? '✓' : '○'} Job title</p><p>{plainText(description).trim() ? '✓' : '○'} Description</p>
-            <p>{requiredSkills.length ? '✓' : '○'} {requiredSkills.length} must-have skills</p><p>✓ {applicationFields.length} form fields</p>
-            <div className="job-builder-actions"><button type="submit" form="job-create-form" value="active" className="job-builder-primary" disabled={saving}>{saving ? 'Saving…' : jobStatus === 'draft' ? 'Publish job and form' : 'Create job and form'}</button><button type="submit" form="job-create-form" value="draft" className="job-builder-secondary" disabled={saving}>Save draft</button></div>
-            <p className="job-builder-note">You get a public link to share once the job is published.</p>
-          </section>
-          {selectedJob?.status === 'active' && <section className="job-builder-card job-builder-checklist">
+          {!localDemo && selectedJob?.status === 'active' && <section className="job-builder-card job-builder-checklist">
             <p className="job-builder-eyebrow">Application link</p>
             <input aria-label="Application link" readOnly value={applicationLink} onFocus={(event) => event.target.select()} />
-            <div className="job-builder-actions"><button type="button" className="job-builder-primary" onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button><a className="job-builder-secondary" href={jobPageLink} target="_blank" rel="noreferrer">Preview job</a></div>
+            <div className="job-builder-actions"><button type="button" className="job-builder-primary" onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button><a className="job-builder-secondary" href={applicationLink} target="_blank" rel="noreferrer">Preview job</a></div>
           </section>}
-        </aside>
+        </form>
+        <JobPreview key={jobId} fields={applicationFields} company={companyName || 'Your company'} title={title}
+          location={[jobLocation,jobType].filter(Boolean).join(' · ')} logo={logoPreview} color={brandColor}
+          description={previewDescription(description)}
+          requirements={[...requiredSkills, qualifications, jobExperience, otherRequirements]}
+          showForm={tab === 2} onSwitch={()=>setTab(tab === 2 ? 0 : 2)} />
       </div>
     </div>
   );
