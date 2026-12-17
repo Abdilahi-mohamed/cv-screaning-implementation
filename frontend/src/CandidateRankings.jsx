@@ -91,7 +91,7 @@ function Compare({row,others}) {
   </div>;
 }
 
-export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect,onOpen,demo=false}) {
+export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect,onOpen,onQuestions,demo=false}) {
   const [tab,setTab]=useState('Score');
   const [query,setQuery]=useState('');
   const visible=demo?rows.filter(x=>[x.candidate_name,...x.matched_requirements].join(' ').toLowerCase().includes(query.toLowerCase().trim())):rows;
@@ -129,8 +129,8 @@ export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect
           </button>)}</div>
           {section==='Score'?<Explanation row={row}/>:section==='Evidence'?<Evidence row={row}/>:<Compare row={row} others={others}/>}
         </>:<p className="cr-note">No score yet. Run the evaluation to include this applicant in the ranking.</p>}
-        <div className="cr-line cr-end"><small>For HR review</small>
-          <button className="cr-open" type="button" onClick={()=>onOpen(row.cv_id)}>{demo?<ScanLine size={16}/>:<FileText size={16}/>}{demo?'Replay scan':'Review application'}<ArrowRight size={15}/></button>
+        <div className="cr-line cr-end">{scored(row) && <button className="cr-open" type="button" onClick={()=>onQuestions(row.cv_id)}>Interview questions <ArrowRight size={15}/></button>}
+          <button type="button" onClick={()=>onOpen(row.cv_id)}>{demo?<ScanLine size={16}/>:<FileText size={16}/>}{demo?'Replay scan':'Review application'}<ArrowRight size={15}/></button>
         </div>
       </div>}
     </div>

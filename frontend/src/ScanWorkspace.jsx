@@ -1,3 +1,4 @@
+import InterviewQuestions from './InterviewQuestions';
 import CandidateRankings from './CandidateRankings';
 import {useEffect,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
@@ -104,12 +105,12 @@ function TestForm({onResult,onClose}) {
   </form>;
 }
 
-export default function ScanWorkspace({demo=false,startRanked=false,jobs=[],jobId,selectJob,api,offline=false}) {
+export default function ScanWorkspace({demo=false,startQuestions=false,startRanked=false,jobs=[],jobId,selectJob,api,offline=false}) {
   const navigate=useNavigate();
   const [rows,setRows]=useState(demo?examples:[]);
   const [pending,setPending]=useState([]);
   const [selected,setSelected]=useState('');
-  const [view,setView]=useState(startRanked?'rank':'scan');
+  const [view,setView]=useState(startQuestions?'questions':startRanked?'rank':'scan');
   const [index,setIndex]=useState(0);
   const [playing,setPlaying]=useState(false);
   const [error,setError]=useState('');
@@ -145,6 +146,8 @@ export default function ScanWorkspace({demo=false,startRanked=false,jobs=[],jobI
     load();
     return ()=>{controller.abort();clearTimeout(timer);};
   },[demo,jobId,api,revision]);
+  if(view==='questions')return <InterviewQuestions preview={ranked} candidateId={selected}
+    onBack={id=>{setSelected(id);setView('rank');}} onSave={(id,questions)=>setRows(prev=>prev.map(r=>r.cv_id===id?{...r,questions}:r))}/>;
   return <div className={'sc '+(demo?'sc-demo':'')}>
     <header className="sc-row"><div><div className="sc-label"><ScanLine size={19}/> {demo?'LOCAL TEST · HR WORKSPACE':'HR WORKSPACE'}</div><h1>{view==='rank'?'Candidate rankings':'AI Scanning'}</h1></div>
       <div className="sc-actions">
@@ -162,7 +165,7 @@ export default function ScanWorkspace({demo=false,startRanked=false,jobs=[],jobI
     {pending.map(item=><div key={item.cv_id} className="sc-card sc-row"><b>{item.candidate_name}</b><span>Live · {stages[item.stage][1]}</span><progress max={5} value={item.stage+1}/></div>)}
     {view==='test'?<TestForm onClose={()=>setView('scan')} onResult={result=>{setRows([result,...rows]);replay(result.cv_id);}}/>:
       !row?<div className="sc-card">{loading?'Loading applications…':'No completed applications yet. Scans start when applicants submit the public form.'}</div>:
-      view==='rank'?<CandidateRankings demo rows={ranked} selectedId={selected} onSelect={setSelected} onOpen={replay}/>:
+      view==='rank'?<CandidateRankings onQuestions={id=>{setSelected(id);setView('questions');}} demo rows={ranked} selectedId={selected} onSelect={setSelected} onOpen={replay}/>:
       <section className="sc-card">
         <div className="sc-row sc-applicant">
           <div className="sc-actions"><span className="sc-avatar">{initials(row.candidate_name)}</span>

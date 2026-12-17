@@ -1,0 +1,39 @@
+.iq .iq-grid{display:grid;grid-template-columns:29% minmax(0,1fr);gap:20px;align-items:start}
+.iq aside,.iq section{min-width:0}
+.iq aside .sc-card{padding:16px}
+.iq aside h3{margin:0 0 14px;display:flex;gap:8px;align-items:center}
+.iq button.iq-person{width:100%;flex-wrap:nowrap;text-align:left;margin-top:4px;border-color:transparent;padding:10px 8px}
+.iq .iq-person b{margin-left:auto}
+.iq .sc-avatar{width:34px;height:34px;flex:none}
+.iq button[aria-pressed=true]{background:#f2efff;border-color:#cdc6fa;color:#4935b8}
+.iq .iq-sources .sc-row{padding:6px 0;font-size:13px;color:#455573}
+.iq .iq-sources .sc-row svg{color:#00866a}
+.iq .iq-sources h3:nth-of-type(2),.iq .iq-sources button{margin-top:18px}
+.iq em{font:600 11px system-ui;letter-spacing:0;color:#945014;background:#fff2da;border-radius:6px;padding:3px 8px}
+.iq .iq-head{background:linear-gradient(115deg,#f0edff,#fafaff 70%,#eaf5ff);border-color:#dbd8fa}
+.iq .iq-head h2{font-size:24px;margin:5px 0}
+.iq .iq-head .sc-actions{margin-top:16px}
+.iq .sc-actions button{font-size:12px;padding:7px 10px;gap:6px}
+.iq .iq-tabs{margin:16px 0;gap:6px}
+.iq .iq-tabs button{border-radius:20px}
+.iq .iq-empty{text-align:center;padding:50px 10%;color:var(--sc)}
+.iq .iq-empty h2{margin:12px 0}
+.iq p{color:var(--muted);line-height:1.65}
+.iq article h3{line-height:1.5;letter-spacing:-.02em}
+.iq article p{display:flex;align-items:baseline;gap:7px;margin:10px 0 0;font-size:13px}
+.iq article p svg{flex:none;transform:translateY(3px)}
+.iq details{border-top:1px solid var(--line);margin-top:16px;padding-top:13px;font-size:13px}
+.iq summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;color:var(--sc);font-weight:650}
+.iq details[open] svg{transform:rotate(180deg)}
+.iq details div{color:#475674;margin-top:10px;display:grid;grid-template-columns:85px 1fr}
+.iq form{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.iq form small{width:100%}
+.iq form input{flex:1;cursor:text}
+@container (max-width:750px){
+  .iq .iq-grid{display:flex;flex-direction:column;gap:0}
+  .iq aside,.iq section{width:100%}
+  .iq aside .sc-card:first-child{display:flex;overflow-x:auto;gap:6px;padding:8px}
+  .iq aside .sc-card:first-child h3{display:none}
+  .iq button.iq-person{min-width:195px;margin:0}
+  .iq .iq-sources .sc-row{display:inline-flex;margin-right:14px}
+}
