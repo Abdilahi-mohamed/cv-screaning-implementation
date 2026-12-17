@@ -4,6 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const SystemSetting = require('../models/SystemSetting');
+const { supporting } = require('../services/applicationValidation');
 
 const uploadDirectory = path.join(__dirname, '../uploads');
 if (!fs.existsSync(uploadDirectory)) {
@@ -44,11 +45,11 @@ const createUpload = ({ allowCustomImages = false, maxFileSizeMb = 10 } = {}) =>
     }
 
     const allowedDocuments = ['.pdf', '.doc', '.docx'];
-    if (allowedDocuments.includes(ext)) {
+    if (allowedDocuments.includes(ext) || (allowCustomImages && supporting.includes(ext.slice(1)))) {
       cb(null, true);
       return;
     }
-    cb(new Error('Unsupported file type. Please upload a PDF or Word document.'));
+    cb(new Error(allowCustomImages ? 'Unsupported file format.' : 'Please upload a PDF or Word document.'));
   },
 });
 
@@ -59,7 +60,13 @@ const getUploadMiddleware = (method, args, options) => (req, res, next) => {
       const settings = await SystemSetting.findOne({ key: 'platform' }).select('max_cv_file_size_mb').lean();
       maxFileSizeMb = settings?.max_cv_file_size_mb || maxFileSizeMb;
     }
-    createUpload({ ...options, maxFileSizeMb })[method](...args)(req, res, next);
+    createUpload({ ...options, maxFileSizeMb })[method](...args)(req, res, error => {
+      if (error && options.allowCustomImages && error.code !== 'LIMIT_FILE_SIZE' &&
+          (error instanceof multer.MulterError || /^(Unsupported file|Image uploads)/.test(error.message))) {
+        return res.status(400).json({message: error.message});
+      }
+      next(error);
+    });
   };
   createRequestMiddleware().catch(next);
 };

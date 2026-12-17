@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/apply/:jobId", "destination": "/index.html" },
+    { "source": "/apply/:jobId/form", "destination": "/index.html" }
+  ]
+}
