@@ -114,6 +114,7 @@ const getDashboardStats = async (req, res) => {
   }
 };
 
+const {activeScans} = require('../services/applicationScan');
 const getRanking = async (req, res) => {
   try {
     const { jobId } = req.params;
@@ -155,6 +156,7 @@ const getRanking = async (req, res) => {
         uploaded_at: candidate.uploaded_at || null,
         score: evaluation ? evaluation.final_score : null,
         analysis_status: evaluation ? 'analyzed' : 'not_analyzed',
+        scan_report: candidate.scan_report || null,
         status: candidate.status === 'shortlisted' ? 'shortlisted' : candidate.status === 'rejected' ? 'rejected' : 'pending_decision',
         feedback: evaluation?.feedback || '',
         notes: feedback?.manager_notes || '',
@@ -174,7 +176,7 @@ const getRanking = async (req, res) => {
       return b.score - a.score;
     }).map((candidate, index) => ({ ...candidate, rank: candidate.score === null ? null : index + 1 }));
 
-    return res.json({ job_id: jobId, ranking: rankedCandidates });
+    return res.json({ job_id: jobId, ranking: rankedCandidates, scanning: activeScans(jobId) });
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Unable to fetch ranking.' });
   }

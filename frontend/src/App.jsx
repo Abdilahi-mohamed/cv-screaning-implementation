@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNaviga
 import axios from 'axios';
 import { Archive, BriefcaseBusiness, CalendarDays, CircleCheck, CircleDashed, CircleX, ClipboardCheck, Clock3, Download, ExternalLink, LayoutDashboard, Link2, Plus, Printer, Search, Settings as SettingsIcon, Sparkles, Upload, Users } from 'lucide-react';
 import PublicApplication from './PublicApplication.jsx';
+import ScanWorkspace from './ScanWorkspace.jsx';
 import { FormBuilder, JobPreview } from './FormBuilder.jsx';
 const LoginPage = lazy(() => import('./LoginPage.jsx'));
 const LandingPage = lazy(() => import('./LandingPage.jsx'));
@@ -161,6 +162,7 @@ function App() {
       <Suspense fallback={null}>
         <Routes>
           {import.meta.env.DEV && <Route path="/preview/application" element={<PublicApplication sanitize={sanitizeRichText} demo />} />}
+          {import.meta.env.DEV && <Route path="/preview/scan" element={<ScanWorkspace demo />} />}
           {import.meta.env.DEV && <Route path="/preview/create-job" element={<LocalJobPreview />} />}
           <Route path="/" element={<LandingPage />} />
           <Route path="/register" element={<CompanyRegistrationPage />} />
@@ -254,6 +256,7 @@ function AppShell({ theme, setTheme, user, onLogout }) {
   const navigation = [
     { label: 'Dashboard', icon: LayoutDashboard, to: '/dashboard' },
     { label: 'New Jobs', icon: Link2, to: '/upload' },
+    { label: 'AI Scanning', icon: Sparkles, to: '/ai-scanning' },
     { label: 'Candidates', icon: Users, to: '/rankings' },
     { label: 'Screening Results', icon: ClipboardCheck, to: '/results' },
     { label: 'Analytics & Interviews', icon: BriefcaseBusiness, to: '/interview-questions' },
@@ -365,6 +368,7 @@ function AppShell({ theme, setTheme, user, onLogout }) {
               <Route path="/job-requirements" element={<JobLinkPage setSelectedJobId={setSelectedJobId} primaryBrandColor={primaryBrandColor} companyName={user.company_name} />} />
               <Route path="/cv-upload" element={<NewJobPage createJob={createJob} />} />
               <Route path="/upload" element={<JobLinkPage setSelectedJobId={setSelectedJobId} primaryBrandColor={primaryBrandColor} companyName={user.company_name} />} />
+              <Route path="/ai-scanning" element={<ScanWorkspace jobs={jobs} jobId={selectedJob?.job_id} selectJob={setSelectedJobId} api={API_URL} />} />
               <Route path="/rankings" element={<RankingsPage jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} saveFeedback={saveFeedback} />} />
               <Route path="/results" element={<ResultsPage jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} saveFeedback={saveFeedback} />} />
               <Route path="/interview-questions" element={<InterviewQuestionsPage jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} />} />

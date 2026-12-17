@@ -1,0 +1,268 @@
+[
+  {
+    "cv_id": "Amina",
+    "candidate_name": "Amina Hassan",
+    "scan_report": {
+      "form": {
+        "kind": "Form",
+        "matches": [
+          "Terraform",
+          "3 years"
+        ],
+        "readable": true,
+        "words": 7,
+        "answers": 2
+      },
+      "cv": {
+        "kind": "CV",
+        "name": "Amina_CV.docx",
+        "matches": [
+          "AWS",
+          "Linux"
+        ],
+        "readable": true,
+        "words": 17
+      },
+      "certificates": [
+        {
+          "kind": "Certificate",
+          "name": "Certificate.png",
+          "matches": [
+            "AWS",
+            "AWS Solutions Architect"
+          ],
+          "readable": true,
+          "words": 6
+        }
+      ],
+      "criteria": [
+        "AWS",
+        "Terraform",
+        "Linux",
+        "CI/CD",
+        "AWS Solutions Architect",
+        "3 years"
+      ],
+      "engine": "Local rules",
+      "weights": {
+        "skills": 50,
+        "experience": 25,
+        "education": 25,
+        "communication": 0
+      }
+    },
+    "score": 88,
+    "details": {
+      "skills_score": 75,
+      "experience_score": 100,
+      "education_score": 100,
+      "communication_score": 0
+    },
+    "matched_requirements": [
+      "AWS",
+      "Terraform",
+      "Linux",
+      "AWS Solutions Architect",
+      "3 years"
+    ],
+    "missing_requirements": [
+      "CI/CD"
+    ]
+  },
+  {
+    "cv_id": "Omar",
+    "candidate_name": "Omar Ahmed",
+    "scan_report": {
+      "form": {
+        "kind": "Form",
+        "matches": [
+          "CI/CD",
+          "3 years"
+        ],
+        "readable": true,
+        "words": 5,
+        "answers": 2
+      },
+      "cv": {
+        "kind": "CV",
+        "name": "Omar_CV.docx",
+        "matches": [
+          "AWS",
+          "Terraform",
+          "Linux"
+        ],
+        "readable": true,
+        "words": 10
+      },
+      "certificates": [
+        {
+          "kind": "Certificate",
+          "name": "Certificate.docx",
+          "matches": [
+            "AWS"
+          ],
+          "readable": true,
+          "words": 3
+        }
+      ],
+      "criteria": [
+        "AWS",
+        "Terraform",
+        "Linux",
+        "CI/CD",
+        "AWS Solutions Architect",
+        "3 years"
+      ],
+      "engine": "Local rules",
+      "weights": {
+        "skills": 50,
+        "experience": 25,
+        "education": 25,
+        "communication": 0
+      }
+    },
+    "score": 75,
+    "details": {
+      "skills_score": 100,
+      "experience_score": 100,
+      "education_score": 0,
+      "communication_score": 0
+    },
+    "matched_requirements": [
+      "AWS",
+      "Terraform",
+      "Linux",
+      "CI/CD",
+      "3 years"
+    ],
+    "missing_requirements": [
+      "AWS Solutions Architect"
+    ]
+  },
+  {
+    "cv_id": "Fartun",
+    "candidate_name": "Fartun Yusuf",
+    "scan_report": {
+      "form": {
+        "kind": "Form",
+        "matches": [
+          "Linux"
+        ],
+        "readable": true,
+        "words": 5,
+        "answers": 2
+      },
+      "cv": {
+        "kind": "CV",
+        "name": "Fartun_CV.docx",
+        "matches": [
+          "AWS"
+        ],
+        "readable": true,
+        "words": 9
+      },
+      "certificates": [
+        {
+          "kind": "Certificate",
+          "name": "Certificate.docx",
+          "matches": [
+            "AWS",
+            "AWS Solutions Architect"
+          ],
+          "readable": true,
+          "words": 3
+        }
+      ],
+      "criteria": [
+        "AWS",
+        "Terraform",
+        "Linux",
+        "CI/CD",
+        "AWS Solutions Architect",
+        "3 years"
+      ],
+      "engine": "Local rules",
+      "weights": {
+        "skills": 50,
+        "experience": 25,
+        "education": 25,
+        "communication": 0
+      }
+    },
+    "score": 50,
+    "details": {
+      "skills_score": 50,
+      "experience_score": 0,
+      "education_score": 100,
+      "communication_score": 0
+    },
+    "matched_requirements": [
+      "AWS",
+      "Linux",
+      "AWS Solutions Architect"
+    ],
+    "missing_requirements": [
+      "Terraform",
+      "CI/CD",
+      "3 years"
+    ]
+  },
+  {
+    "cv_id": "Ali",
+    "candidate_name": "Ali Nur",
+    "scan_report": {
+      "form": {
+        "kind": "Form",
+        "matches": [
+          "3 years"
+        ],
+        "readable": true,
+        "words": 6,
+        "answers": 2
+      },
+      "cv": {
+        "kind": "CV",
+        "name": "Ali_CV.docx",
+        "matches": [
+          "Terraform",
+          "Linux"
+        ],
+        "readable": true,
+        "words": 5
+      },
+      "certificates": [],
+      "criteria": [
+        "AWS",
+        "Terraform",
+        "Linux",
+        "CI/CD",
+        "AWS Solutions Architect",
+        "3 years"
+      ],
+      "engine": "Local rules",
+      "weights": {
+        "skills": 50,
+        "experience": 25,
+        "education": 25,
+        "communication": 0
+      }
+    },
+    "score": 50,
+    "details": {
+      "skills_score": 50,
+      "experience_score": 100,
+      "education_score": 0,
+      "communication_score": 0
+    },
+    "matched_requirements": [
+      "Terraform",
+      "Linux",
+      "3 years"
+    ],
+    "missing_requirements": [
+      "AWS",
+      "CI/CD",
+      "AWS Solutions Architect"
+    ]
+  }
+]

@@ -19,6 +19,7 @@ const cvSchema = new mongoose.Schema({
   candidate_linkedin: { type: String, default: '' },
   candidate_city: { type: String, default: '' },
   application_responses: { type: mongoose.Schema.Types.Mixed, default: {} },
+  scan_report: { type: mongoose.Schema.Types.Mixed, default: null },
   application_documents: { type: [mongoose.Schema.Types.Mixed], default: [] },
   cv_text: { type: String, default: '' },
   cv_file_name: { type: String, default: '' },
