@@ -258,6 +258,7 @@ function OwnerWorkspace({ user, onLogout }) {
           {notice && <div className="owner-alert owner-alert-success" role="status"><Check size={17} />{notice}<button type="button" aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={16} /></button></div>}
           {loading ? <div className="owner-empty" role="status">Loading system data…</div> : (
             <>
+              {section === 'dashboard' && <OwnerRequests/>}
               {section === 'dashboard' && <DashboardOverview stats={stats} companies={activeCompanies} onViewCompanies={() => setSection('companies')} onEditCompany={setModalCompany} />}
               {section === 'companies' && (
                 <CompanyList companies={visibleCompanies} query={query} onQuery={setQuery} statusFilter={companyStatusFilter} onStatusFilter={setCompanyStatusFilter} onEdit={setModalCompany} onToggle={updateCompanyStatus} onDelete={setPendingDeleteCompany} />
@@ -648,3 +649,37 @@ function HrAccessBadge({ active }) {
 }
 
 export default OwnerDashboard;
+
+function OwnerRequests() {
+  const [items,setItems] = useState([]);
+  const [error,setError] = useState('');
+  const [saving,setSaving] = useState(false);
+  const url = API_URL+'/owner/requests';
+  useEffect(()=>{
+    const controller = new AbortController();
+    axios.get(url,{signal:controller.signal}).then(({data})=>setItems(data.requests||[]))
+      .catch(()=>{if(!controller.signal.aborted)setError('Could not load administrator requests.');});
+    return ()=>controller.abort();
+  },[url]);
+  async function decide(item,decision) {
+    if(!window.confirm(decision==='approve'?'Grant full Super Admin access to '+item.username+'?':'Decline '+item.username+'?'))return;
+    setSaving(true);
+    setError('');
+    try {
+      await axios.post(url+'/'+item._id,{decision});
+      setItems(prev=>prev.filter(r=>r._id!==item._id));
+    } catch(e){setError(e.response?.data?.message || 'Could not save decision.');}
+    finally{setSaving(false);}
+  }
+  if(!items.length && !error)return null;
+  return <section className="mb-5 rounded-xl border border-slate-200 bg-white p-5 text-slate-800">
+    <h2 className="font-bold">Super Admin requests</h2>
+    <p className="text-sm">Verify the person independently before granting full system access.</p>
+    {error && <p role="alert">{error}</p>}
+    {items.map(item=><div key={item._id} className="mt-3 flex flex-wrap items-center gap-3">
+      <strong className="mr-auto break-all">{item.username}</strong>
+      <button disabled={saving} className="text-red-700" onClick={()=>decide(item,'decline')}>Decline</button>
+      <button disabled={saving} className="rounded-lg bg-indigo-700 px-4 py-2 text-white" onClick={()=>decide(item,'approve')}>Approve</button>
+    </div>)}
+  </section>;
+}

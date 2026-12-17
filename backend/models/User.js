@@ -8,6 +8,7 @@ const userSchema = new mongoose.Schema({
   is_primary_owner: { type: Boolean, default: false },
   company_id: { type: String, default: null, index: true },
   password_hash: { type: String, required: true, select: false },
+  pending_owner: { type: Boolean, default: false },
   active: { type: Boolean, default: true },
   permissions: { type: [String], default: ['jobs:manage', 'candidates:manage', 'settings:manage'] },
   last_login_at: { type: Date, default: null },

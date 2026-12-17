@@ -49,6 +49,7 @@ const login = (role) => async (req, res, next) => {
     const user = await User.findOne(userQuery).select('+password_hash');
     const passwordMatches = user && await verifyPassword(password, user.password_hash);
     if (!passwordMatches) return res.status(401).json({ message: 'The username or password is incorrect.' });
+    if (user.pending_owner) return res.status(403).json({ message: 'Your Super Admin request is awaiting approval.' });
     if (!user.active) return res.status(403).json({ message: 'This account is inactive. Contact the system owner.' });
 
     let company = null;
@@ -144,6 +145,14 @@ const ownerSetupStatus = async (req, res, next) => {
 };
 
 const setupOwner = async (req, res, next) => {
+  const key = process.env.OWNER_SETUP_KEY;
+  const supplied = req.body?.setup_key;
+  if (!key || typeof supplied !== 'string' || !crypto.timingSafeEqual(
+    crypto.createHash('sha256').update(key).digest(),
+    crypto.createHash('sha256').update(supplied).digest(),
+  )) {
+    return res.status(403).json({ message: 'A valid owner setup key is required.' });
+  }
   try {
     if (mongoose.connection.readyState !== 1) {
       return res.status(503).json({ message: 'Owner setup requires the configured database.' });
@@ -298,34 +307,23 @@ const registerOwner = async (req, res, next) => {
     if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) {
       return res.status(400).json({ message: 'Username must be 3–40 characters using letters, numbers, dots, underscores, or hyphens.' });
     }
-    if (typeof password !== 'string' || password.length < 6 || password.length > 256) {
-      return res.status(400).json({ message: 'Password must be between 6 and 256 characters.' });
+    if (typeof password !== 'string' || password.length < 8 || password.length > 256) {
+      return res.status(400).json({ message: 'Password must be between 8 and 256 characters.' });
     }
 
-    const user = await User.create({
-      username,
-      name: username,
-      role: 'owner',
-      password_hash: await hashPassword(password),
-      permissions: ['system:manage'],
+    if (password !== req.body.confirm) return res.status(400).json({message:'Passwords do not match.'});
+    if (req.user && req.user.role !== 'owner') return res.status(403).json({message:'HR accounts cannot register administrators.'});
+    if (!await User.exists({role:'owner',active:true})) {
+      return res.status(409).json({message:'The first owner must be configured on the server.'});
+    }
+    const approved = req.user?.role === 'owner';
+    await User.create({
+      username, name: username, role:'owner', active:approved, pending_owner:!approved,
+      password_hash:await hashPassword(password), permissions:['system:manage'],
     });
-    const { token, expiresAt } = await createSession(user);
-    user.last_login_at = new Date();
-    user.last_active_at = new Date();
-    await user.save();
-    setSessionCookie(res, token, expiresAt, 'owner');
-    clearSessionCookie(res, 'hr');
-    return res.status(201).json({
-      user: {
-        username: user.username,
-        name: user.name,
-        role: user.role,
-        company_id: null,
-        company_name: '',
-        permissions: user.permissions,
-      },
-      expires_at: expiresAt,
-    });
+    return res.status(approved?201:202).json({message:approved?
+      'Super Admin created. Sign in with the new account.':
+      'Registration saved. Sign in after a Super Admin approves your request.'});
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ message: 'That username is already assigned to another account.' });
@@ -334,7 +332,30 @@ const registerOwner = async (req, res, next) => {
   }
 };
 
+const pendingOwners = async (req,res,next) => {
+  try {
+    const requests = await User.find({role:'owner',active:false,pending_owner:true}).select('username created_at').sort({created_at:-1});
+    res.json({requests});
+  } catch(error) { next(error); }
+};
+
+const reviewOwner = async (req,res,next) => {
+  try {
+    const decision = req.body?.decision;
+    if (!['approve','decline'].includes(decision) || !mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(400).json({message:'Invalid review request.'});
+    }
+    const result = await User.updateOne(
+      {_id:req.params.id,role:'owner',pending_owner:true,active:false},
+      {$set:{pending_owner:false,active:decision==='approve'}}
+    );
+    if(!result.modifiedCount)return res.status(409).json({message:'This request is no longer pending.'});
+    res.json({decision});
+  } catch(error) { next(error); }
+};
+
 module.exports = {
+  pendingOwners, reviewOwner,
   currentOwner: currentUser('owner'),
   currentHR: currentUser('hr'),
   loginAny: login(),
