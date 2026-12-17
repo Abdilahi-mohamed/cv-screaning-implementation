@@ -9,8 +9,8 @@ const {
   updateHrUser,
   updateSettings,
 } = require('../controllers/ownerController');
-const { currentOwner, logoutOwner, ownerSetupStatus, registerOwner, setupOwner } = require('../controllers/authController');
-const { requireOwner, requireTrustedOrigin } = require('../middleware/authMiddleware');
+const { currentOwner, logoutOwner, ownerSetupStatus, registerOwner, reviewOwner, pendingOwners, setupOwner } = require('../controllers/authController');
+const { optionalAuth, requireOwner, requireTrustedOrigin } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
@@ -18,8 +18,10 @@ router.get('/auth/me', currentOwner);
 router.post('/auth/logout', requireTrustedOrigin, logoutOwner);
 router.get('/auth/setup-status', ownerSetupStatus);
 router.post('/auth/setup', requireTrustedOrigin, setupOwner);
-router.post('/auth/register', requireTrustedOrigin, requireOwner, registerOwner);
+router.post('/auth/register', requireTrustedOrigin, optionalAuth, registerOwner);
 router.use(requireOwner);
+router.get('/requests', pendingOwners);
+router.post('/requests/:id', reviewOwner);
 router.get('/dashboard', getDashboard);
 router.get('/settings', getSettings);
 router.put('/settings', updateSettings);
