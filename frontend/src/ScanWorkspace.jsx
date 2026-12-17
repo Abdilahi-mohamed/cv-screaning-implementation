@@ -1,3 +1,4 @@
+import ScreeningResults from './ScreeningResults';
 import InterviewQuestions from './InterviewQuestions';
 import CandidateRankings from './CandidateRankings';
 import {useEffect,useState} from 'react';
@@ -105,12 +106,23 @@ function TestForm({onResult,onClose}) {
   </form>;
 }
 
-export default function ScanWorkspace({demo=false,startQuestions=false,startRanked=false,jobs=[],jobId,selectJob,api,offline=false}) {
+export default function ScanWorkspace({demo=false,startResults=false,startQuestions=false,startRanked=false,jobs=[],jobId,selectJob,api,offline=false}) {
   const navigate=useNavigate();
-  const [rows,setRows]=useState(demo?examples:[]);
+  const [rows,setRows]=useState(()=>demo?examples.map(r=>({
+    ...r,email:r.cv_id.toLowerCase()+'@example.com',
+    application_responses:[
+      {label:'Years of experience',value:r.scan_report.form.matches.includes('3 years')?'3':'2'},
+      {label:'Project experience',value:{
+        Amina:'Provisioned environments with Terraform.',
+        Omar:'Maintained CI/CD pipelines for deployments.',
+        Fartun:'Managed Linux servers.',
+        Ali:'Provided infrastructure support.',
+      }[r.cv_id]},
+    ],
+  })):[]);
   const [pending,setPending]=useState([]);
   const [selected,setSelected]=useState('');
-  const [view,setView]=useState(startQuestions?'questions':startRanked?'rank':'scan');
+  const [view,setView]=useState(startResults?'results':startQuestions?'questions':startRanked?'rank':'scan');
   const [index,setIndex]=useState(0);
   const [playing,setPlaying]=useState(false);
   const [error,setError]=useState('');
@@ -146,7 +158,10 @@ export default function ScanWorkspace({demo=false,startQuestions=false,startRank
     load();
     return ()=>{controller.abort();clearTimeout(timer);};
   },[demo,jobId,api,revision]);
-  if(view==='questions')return <InterviewQuestions preview={ranked} candidateId={selected}
+  const openView=(name,id)=>{setSelected(id);setView(name);};
+  if(view==='results')return <ScreeningResults preview={ranked} candidateId={selected} openView={openView}
+    onDecision={(id,status,notes)=>setRows(prev=>prev.map(r=>r.cv_id===id?{...r,status,notes}:r))}/>;
+  if(view==='questions')return <InterviewQuestions openView={openView} preview={ranked} candidateId={selected}
     onBack={id=>{setSelected(id);setView('rank');}} onSave={(id,questions)=>setRows(prev=>prev.map(r=>r.cv_id===id?{...r,questions}:r))}/>;
   return <div className={'sc '+(demo?'sc-demo':'')}>
     <header className="sc-row"><div><div className="sc-label"><ScanLine size={19}/> {demo?'LOCAL TEST · HR WORKSPACE':'HR WORKSPACE'}</div><h1>{view==='rank'?'Candidate rankings':'AI Scanning'}</h1></div>
@@ -165,7 +180,7 @@ export default function ScanWorkspace({demo=false,startQuestions=false,startRank
     {pending.map(item=><div key={item.cv_id} className="sc-card sc-row"><b>{item.candidate_name}</b><span>Live · {stages[item.stage][1]}</span><progress max={5} value={item.stage+1}/></div>)}
     {view==='test'?<TestForm onClose={()=>setView('scan')} onResult={result=>{setRows([result,...rows]);replay(result.cv_id);}}/>:
       !row?<div className="sc-card">{loading?'Loading applications…':'No completed applications yet. Scans start when applicants submit the public form.'}</div>:
-      view==='rank'?<CandidateRankings onQuestions={id=>{setSelected(id);setView('questions');}} demo rows={ranked} selectedId={selected} onSelect={setSelected} onOpen={replay}/>:
+      view==='rank'?<CandidateRankings onResults={id=>openView('results',id)} onQuestions={id=>{setSelected(id);setView('questions');}} demo rows={ranked} selectedId={selected} onSelect={setSelected} onOpen={replay}/>:
       <section className="sc-card">
         <div className="sc-row sc-applicant">
           <div className="sc-actions"><span className="sc-avatar">{initials(row.candidate_name)}</span>

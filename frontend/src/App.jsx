@@ -1,3 +1,4 @@
+import ScreeningResults from './ScreeningResults';
 import InterviewQuestions from './InterviewQuestions';
 import CandidateRankings from './CandidateRankings';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -165,6 +166,7 @@ function App() {
         <Routes>
           {import.meta.env.DEV && <Route path="/preview/application" element={<PublicApplication sanitize={sanitizeRichText} demo />} />}
           {import.meta.env.DEV && <Route path="/preview/interview-questions" element={<ScanWorkspace demo startQuestions />} />}
+          {import.meta.env.DEV && <Route path="/preview/results" element={<ScanWorkspace demo startResults />} />}
           {import.meta.env.DEV && <Route path="/preview/rankings" element={<ScanWorkspace demo startRanked />} />}
           {import.meta.env.DEV && <Route path="/preview/scan" element={<ScanWorkspace demo />} />}
           {import.meta.env.DEV && <Route path="/preview/create-job" element={<LocalJobPreview />} />}
@@ -374,7 +376,7 @@ function AppShell({ theme, setTheme, user, onLogout }) {
               <Route path="/upload" element={<JobLinkPage setSelectedJobId={setSelectedJobId} primaryBrandColor={primaryBrandColor} companyName={user.company_name} />} />
               <Route path="/ai-scanning" element={<ScanWorkspace jobs={jobs} jobId={selectedJob?.job_id} selectJob={setSelectedJobId} api={API_URL} />} />
               <Route path="/rankings" element={<RankingsPage jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} saveFeedback={saveFeedback} />} />
-              <Route path="/results" element={<ResultsPage jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} saveFeedback={saveFeedback} />} />
+              <Route path="/results" element={<ScreeningResults key={selectedJobId} api={API_URL} asset={resolveApiAssetUrl} jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} saveFeedback={saveFeedback} />} />
               <Route path="/interview-questions" element={<InterviewQuestions api={API_URL} key={selectedJobId} jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} />} />
               <Route path="/settings" element={<SettingsPage selectedJob={selectedJob} theme={theme} setTheme={setTheme} />} />
             </Routes>
@@ -1808,7 +1810,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
             <option value="score">Highest score first</option><option value="newest">Newest first</option>
           </select>
         </div>
-        {!loading && <CandidateRankings rows={visibleRows} allRows={ranking} selectedId={activeCandidate?.cv_id}
+        {!loading && <CandidateRankings onResults={candidateId=>navigate('/results',{state:{jobId,candidateId}})} rows={visibleRows} allRows={ranking} selectedId={activeCandidate?.cv_id}
           onQuestions={candidateId=>navigate('/interview-questions',{state:{jobId,candidateId}})} onSelect={selectCandidate} onOpen={id=>{
             selectCandidate(id);
             setShowCandidateWorkspace(true);
@@ -2096,188 +2098,6 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function ResultsPage({ jobs, selectedJobId, setSelectedJobId, saveFeedback }) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const navigationResults = location.state?.ranking;
-  const jobId = selectedJobId || location.state?.jobId || jobs[0]?.job_id || '';
-  const [results, setResults] = useState(Array.isArray(navigationResults) ? navigationResults : []);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [savingDecision, setSavingDecision] = useState('');
-  const [notice, setNotice] = useState('');
-  const [selectedCandidateId, setSelectedCandidateId] = useState(location.state?.candidateId || '');
-
-  useEffect(() => {
-    if (!jobId) return undefined;
-    if (location.state?.jobId === jobId && Array.isArray(location.state?.ranking)) {
-      return;
-    }
-    let active = true;
-    const loadResults = async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const response = await axios.get(`${API_URL}/jobs/${jobId}/ranking`);
-        if (active) setResults(Array.isArray(response.data?.ranking) ? response.data.ranking : []);
-      } catch (requestError) {
-        if (active) {
-          setResults([]);
-          setError(requestError.response?.data?.message || 'Unable to load evaluation results.');
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    loadResults();
-    return () => { active = false; };
-  }, [jobId, location.state]);
-
-  const evaluatedCandidates = jobId
-    ? results.filter((candidate) => candidate.analysis_status === 'analyzed' || candidate.score !== null && candidate.score !== undefined)
-    : [];
-  const selectedCandidate = evaluatedCandidates.find((candidate) => candidate.cv_id === selectedCandidateId) || evaluatedCandidates[0] || null;
-  const selectedJob = jobs.find((job) => job.job_id === jobId);
-  const matchedRequirements = selectedCandidate?.matched_requirements || [];
-  const missingRequirements = selectedCandidate?.missing_requirements || [];
-  const requiredSkills = selectedJob?.required_skills?.length
-    ? selectedJob.required_skills
-    : selectedJob?.rubric?.must_have || [];
-  const criteria = [
-    { label: 'Required skills', score: selectedCandidate?.details?.skills_score },
-    { label: 'Experience', score: selectedCandidate?.details?.experience_score },
-    { label: 'Qualifications', score: selectedCandidate?.details?.education_score },
-    { label: 'Communication', score: selectedCandidate?.details?.communication_score },
-  ];
-  const initials = (name = '') => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'C';
-  const formatUploadDate = (date) => date ? new Date(date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Date unavailable';
-
-  const updateDecision = async (decision) => {
-    if (!selectedCandidate || savingDecision) return;
-    setSavingDecision(decision);
-    setError('');
-    setNotice('');
-    try {
-      await saveFeedback({
-        cv_id: selectedCandidate.cv_id,
-        job_id: jobId,
-        decision,
-        notes: decision === 'shortlist' ? 'Shortlisted from screening results' : 'Rejected from screening results',
-      });
-      setResults((current) => current.map((candidate) => candidate.cv_id === selectedCandidate.cv_id
-        ? { ...candidate, status: decision === 'shortlist' ? 'shortlisted' : 'rejected' }
-        : candidate));
-      setNotice(decision === 'shortlist' ? 'Candidate shortlisted.' : 'Candidate rejected.');
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Could not save the candidate decision.');
-    } finally {
-      setSavingDecision('');
-    }
-  };
-
-  return (
-    <div className="app-page screening-results-page">
-      <header className="screening-results-heading">
-        <div>
-          <p className="screening-results-eyebrow">Completed evaluation</p>
-          <h1>Screening results</h1>
-          <p>Each score shows the requirement it came from. Review, then decide.</p>
-        </div>
-        <button type="button" className="screening-outline-button" onClick={() => navigate('/rankings', { state: { jobId } })}>Review full ranking</button>
-      </header>
-      <div className="screening-job-picker">
-        <label htmlFor="screening-job-select">Job</label>
-        <select id="screening-job-select" value={jobId} onChange={(event) => {
-          setSelectedJobId(event.target.value);
-          setSelectedCandidateId('');
-          setError('');
-          setNotice('');
-        }} disabled={!jobs.length}>
-          {!jobs.length && <option value="">No jobs available</option>}
-          {jobs.map((job) => <option key={job.job_id} value={job.job_id}>{job.title}</option>)}
-        </select>
-      </div>
-
-      {loading && <p role="status" className="screening-notice">Loading saved evaluation results…</p>}
-      {error && <p role="alert" className="screening-error">{error}</p>}
-      {notice && <p role="status" className="screening-success">{notice}</p>}
-      {!loading && !error && !jobs.length && <p className="screening-empty">Create a job before reviewing screening results.</p>}
-      {!loading && !error && jobs.length > 0 && evaluatedCandidates.length === 0 && <p className="screening-empty">No completed candidate evaluations are available for this job.</p>}
-
-      {selectedCandidate && !loading && <div className="screening-results-layout">
-        <aside className="screening-candidate-list" aria-label="Evaluated candidates">
-          <p>{evaluatedCandidates.length} evaluated</p>
-          {evaluatedCandidates.map((candidate) => (
-            <button key={candidate.cv_id} type="button" className="screening-candidate-option" aria-current={candidate.cv_id === selectedCandidate.cv_id ? 'true' : undefined} onClick={() => setSelectedCandidateId(candidate.cv_id)}>
-              <span className="screening-avatar">{initials(candidate.candidate_name)}</span>
-              <span className="screening-candidate-option-info"><strong>{candidate.candidate_name}</strong><small>{candidate.details?.experience_years ? `${candidate.details.experience_years} yrs` : candidate.city || 'Candidate'}</small></span>
-              <strong className={`screening-list-score ${Number(candidate.score) >= 70 ? 'is-good' : Number(candidate.score) >= 50 ? 'is-review' : 'is-low'}`}>{candidate.score ?? '—'}%</strong>
-            </button>
-          ))}
-        </aside>
-
-        <section className="screening-candidate-detail">
-          <article className="screening-profile-card">
-            <div className="screening-profile-header">
-              <span className="screening-avatar screening-avatar-large">{initials(selectedCandidate.candidate_name)}</span>
-              <div className="screening-profile-identity">
-                <h2>{selectedCandidate.candidate_name}</h2>
-                <p>{[selectedCandidate.email !== '-' ? selectedCandidate.email : '', selectedCandidate.phone, `CV uploaded ${formatUploadDate(selectedCandidate.uploaded_at)}`].filter(Boolean).join(' · ')}</p>
-              </div>
-              <div className="screening-match-score"><strong>{selectedCandidate.score ?? '—'}%</strong><span>Match score</span></div>
-            </div>
-            <div className="screening-profile-status">
-              <span className={`screening-status-pill is-${selectedCandidate.status === 'shortlisted' ? 'shortlisted' : selectedCandidate.status === 'rejected' ? 'rejected' : 'review'}`}>
-                {selectedCandidate.status === 'shortlisted' ? <><CircleCheck size={15} aria-hidden="true" />Shortlisted</> : selectedCandidate.status === 'rejected' ? <><CircleX size={15} aria-hidden="true" />Rejected</> : <><Clock3 size={15} aria-hidden="true" />Needs review</>}
-              </span>
-              {selectedCandidate.rank && <span>Rank {selectedCandidate.rank} of {evaluatedCandidates.length}</span>}
-            </div>
-            <div className="screening-score-breakdown">
-              <p className="screening-results-eyebrow">Score breakdown</p>
-              {criteria.map(({ label, score }) => {
-                const normalizedScore = Number.isFinite(Number(score)) ? Math.max(0, Math.min(100, Number(score))) : null;
-                return <div className="screening-criterion" key={label}>
-                  <strong>{label}</strong>
-                  <span className="screening-score-track"><span className={normalizedScore !== null && normalizedScore < 70 ? 'is-review' : ''} style={{ width: `${normalizedScore ?? 0}%` }} /></span>
-                  <small>{normalizedScore === null ? '—' : `${normalizedScore}%`}</small>
-                </div>;
-              })}
-            </div>
-          </article>
-
-          <div className="screening-detail-cards">
-            <article className="screening-summary-card">
-              <p className="screening-results-eyebrow"><Sparkles size={15} aria-hidden="true" />AI summary</p>
-              <p>{selectedCandidate.feedback || 'No evaluation summary was returned for this candidate.'}</p>
-              <small>Based on submitted CV text and job criteria. Verify evidence before deciding.</small>
-            </article>
-            <article className="screening-skills-card">
-              <p className="screening-results-eyebrow">Required skills</p>
-              <div className="screening-skill-tags">
-                {matchedRequirements.map((requirement) => <span className="is-matched" key={`matched-${requirement}`}>{requirement}</span>)}
-                {missingRequirements.map((requirement) => <span className="is-missing" key={`missing-${requirement}`}>Missing: {requirement}</span>)}
-                {!matchedRequirements.length && !missingRequirements.length && requiredSkills.map((skill) => <span className="is-neutral" key={skill}>{skill}</span>)}
-                {!matchedRequirements.length && !missingRequirements.length && !requiredSkills.length && <small>No skill requirement details are available.</small>}
-              </div>
-            </article>
-          </div>
-
-          <div className="screening-decision-card">
-            <div className="screening-decision-title">Your decision</div>
-            <div className="screening-decision-actions">
-              {selectedCandidate.documents?.cv?.url && <a className="screening-view-cv" href={resolveApiAssetUrl(selectedCandidate.documents.cv.url)} target="_blank" rel="noreferrer">View CV</a>}
-              <button type="button" className="screening-reject-button" onClick={() => updateDecision('reject')} disabled={Boolean(savingDecision) || selectedCandidate.status === 'rejected'}>{savingDecision === 'reject' ? 'Saving…' : 'Reject'}</button>
-              <button type="button" className="screening-outline-button" onClick={() => setNotice(selectedCandidate.status === 'pending_decision' ? 'Candidate remains in the review queue; no decision was changed.' : 'The existing candidate decision was left unchanged.')} disabled={Boolean(savingDecision)}>{selectedCandidate.status === 'pending_decision' ? 'Needs review' : 'Keep current decision'}</button>
-              <button type="button" className="screening-primary-button" onClick={() => updateDecision('shortlist')} disabled={Boolean(savingDecision) || selectedCandidate.status === 'shortlisted'}>{savingDecision === 'shortlist' ? 'Saving…' : 'Shortlist candidate'}</button>
-            </div>
-          </div>
-          <button type="button" className="screening-interview-link" onClick={() => navigate('/interview-questions', { state: { jobId, candidateId: selectedCandidate.cv_id } })}>View interview questions</button>
-        </section>
-      </div>}
     </div>
   );
 }
