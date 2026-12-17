@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { Archive, BriefcaseBusiness, CalendarDays, CircleCheck, CircleDashed, CircleX, ClipboardCheck, Clock3, Download, ExternalLink, LayoutDashboard, Link2, Plus, Printer, Search, Settings as SettingsIcon, Sparkles, Upload, Users } from 'lucide-react';
+import PublicApplication from './PublicApplication.jsx';
 import { FormBuilder, JobPreview } from './FormBuilder.jsx';
 const LoginPage = lazy(() => import('./LoginPage.jsx'));
 const LandingPage = lazy(() => import('./LandingPage.jsx'));
@@ -72,6 +73,7 @@ const sanitizeRichText = (html = '') => {
     [...node.childNodes].forEach((child) => {
       if (child.nodeType === Node.ELEMENT_NODE) {
         if (!allowedTags.has(child.tagName)) {
+          cleanNode(child);
           child.replaceWith(...child.childNodes);
           return;
         }
@@ -158,6 +160,7 @@ function App() {
     <BrowserRouter>
       <Suspense fallback={null}>
         <Routes>
+          {import.meta.env.DEV && <Route path="/preview/application" element={<PublicApplication sanitize={sanitizeRichText} demo />} />}
           {import.meta.env.DEV && <Route path="/preview/create-job" element={<LocalJobPreview />} />}
           <Route path="/" element={<LandingPage />} />
           <Route path="/register" element={<CompanyRegistrationPage />} />
@@ -799,27 +802,20 @@ function readPreviewJobs() {
 
 export function LocalJobPreview() {
   const [hash, setHash] = useState(window.location.hash);
-  const [form, setForm] = useState(false);
   useEffect(() => {
-    const change = () => { setHash(window.location.hash); setForm(false); };
+    const change = () => setHash(window.location.hash);
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
-  const candidate = hash.startsWith('#job/');
-  const saved = candidate && readPreviewJobs().find(j => j.job_id === hash.slice(5) && j.status === 'active');
+  if (hash.startsWith('#job/')) {
+    const saved = readPreviewJobs().find(j => j.job_id === hash.slice(5) && j.status === 'active');
+    return saved
+      ? <PublicApplication key={hash} job={saved} sanitize={sanitizeRichText} demo />
+      : <div className="fb-demo">This local job is unavailable. <a href="#builder">Back to editor</a></div>;
+  }
   return <div className="fb-demo">
-    <header className="fb-top"><span><BriefcaseBusiness size={20}/> CV Screening</span>
-      {candidate ? <a href="#builder">← Back to editor</a> : <small>Local workspace</small>}
-    </header>
-    {!candidate ? <JobLinkPage primaryBrandColor="#5442ce" companyName="Hilaac Tech" localDemo /> :
-      !saved ? <p>This preview is unavailable. Open the saved job in the same browser.</p> :
-      <div className="focus-builder fb-reader">
-        <JobPreview fields={saved.application_fields} company={saved.company_name} title={saved.title}
-          location={[saved.location,saved.job_type].filter(Boolean).join(' · ')} logo={saved.brand_logo_url}
-          color={saved.brand_color} description={previewDescription(saved.description)}
-          requirements={[...saved.required_skills,...saved.required_qualifications,saved.required_experience,...saved.other_requirements]}
-          showForm={form} onSwitch={()=>{ setForm(!form); window.scrollTo(0,0); }} />
-      </div>}
+    <header className="fb-top"><span><BriefcaseBusiness size={20}/> CV Screening</span><small>Local workspace</small></header>
+    <JobLinkPage primaryBrandColor="#5442ce" companyName="Hilaac Tech" localDemo />
   </div>;
 }
 
@@ -1127,7 +1123,7 @@ function usePublicJob(jobId) {
         if (!active) return;
         setResult((previous) => ({
           jobId,
-          job: previous.jobId === jobId ? previous.job : null,
+          job: requestError.response?.status !== 404 && previous.jobId === jobId ? previous.job : null,
           loading: false,
           loadError: requestError.response?.status === 404
             ? 'This job link is invalid or the job is no longer available.'
@@ -1166,178 +1162,20 @@ function usePublicJob(jobId) {
   return result.jobId === jobId ? result : { job: null, loading: true, loadError: '' };
 }
 
-function PublicJobPage({ theme }) {
+function PublicJobPage() {
   const { jobId } = useParams();
-  const location = useLocation();
+  const { pathname } = useLocation();
   const { job, loading, loadError } = usePublicJob(jobId);
-  const themeBrandColor = APP_THEMES.find((option) => option.id === theme)?.primary || APP_THEMES[1].primary;
-  const brandColor = /^#[0-9a-f]{6}$/i.test(job?.brand_color || '') ? job.brand_color : themeBrandColor;
-  const requirementSections = [
-    { title: 'Required skills', items: job?.required_skills?.length ? job.required_skills : job?.rubric?.must_have || [] },
-    { title: 'Qualifications', items: job?.required_qualifications || [] },
-    { title: 'Education', items: job?.education_requirements || [] },
-    { title: 'Other requirements', items: job?.other_requirements || [] },
-  ].filter((section) => section.items.length);
-
-  useEffect(() => {
-    if (loading || !job || !location.pathname.endsWith('/form')) return undefined;
-
-    const animationFrame = window.requestAnimationFrame(() => {
-      document.getElementById('application-form')?.scrollIntoView({ block: 'start' });
-    });
-    return () => window.cancelAnimationFrame(animationFrame);
-  }, [job, loading, location.pathname]);
-
-  return (
-    <main className="app-shell public-job-page min-h-screen px-4 py-8 sm:px-6 sm:py-12" data-theme={theme} style={{ '--brand-color': brandColor }}>
-      <div className="mx-auto max-w-4xl">
-        {loading ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500 shadow-sm">Loading job details...</div>
-        ) : job ? (
-          <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="h-2" style={{ backgroundColor: brandColor }} />
-            <div className="space-y-8 p-5 sm:p-8 lg:p-10">
-              <header className="flex flex-wrap items-center gap-4 border-b border-slate-100 pb-6">
-                {job.brand_logo_url
-                  ? <img src={job.brand_logo_url} alt={`${job.company_name || 'Company'} logo`} className="h-16 max-w-48 rounded-lg object-contain" />
-                  : <span className="public-job-brand-mark grid h-14 w-14 shrink-0 place-items-center rounded-xl text-xl font-bold" style={{ backgroundColor: brandColor }}>{(job.company_name || 'C').slice(0, 1).toUpperCase()}</span>}
-                <div>
-                  <p className="text-base font-semibold text-slate-900">{job.company_name || 'Company'}</p>
-                  <p className="mt-1 text-sm text-slate-500">Career opportunity</p>
-                </div>
-              </header>
-
-              <section>
-                <p className="text-sm font-semibold" style={{ color: brandColor }}>NOW HIRING</p>
-                <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{job.title}</h1>
-              </section>
-
-              {job.image_url && <img src={job.image_url} alt="" className="max-h-96 w-full rounded-xl border border-slate-200 object-cover" />}
-
-              <section>
-                <h2 className="text-xl font-semibold text-slate-900">Job description</h2>
-                {(job.location || job.job_type) && <p className="mt-2 text-sm font-medium text-slate-500">{[job.location, job.job_type].filter(Boolean).join(' · ')}</p>}
-                <div className="rich-description public-job-description mt-3 text-sm leading-6 text-slate-600" dangerouslySetInnerHTML={{ __html: sanitizeRichText(job.description) }} />
-              </section>
-
-              {job.required_experience && (
-                <section>
-                  <h2 className="text-xl font-semibold text-slate-900">Experience</h2>
-                  <p className="mt-3 text-sm leading-6 text-slate-600">{job.required_experience}</p>
-                </section>
-              )}
-
-              {requirementSections.map((section) => (
-                <section key={section.title}>
-                  <h2 className="text-xl font-semibold text-slate-900">{section.title}</h2>
-                  <ul className="mt-3 list-inside list-disc space-y-2 text-sm leading-6 text-slate-600">
-                    {section.items.map((item, index) => <li key={`${section.title}-${index}`}>{item}</li>)}
-                  </ul>
-                </section>
-              ))}
-
-              <footer className="border-t border-slate-100 pt-6">
-                <p className="mb-4 text-sm text-slate-600">Interested in this role? Complete the application form below.</p>
-                <a href="#application-form" className="public-job-primary-action block w-full rounded-lg px-5 py-3 text-center text-sm font-semibold transition hover:opacity-90 sm:ml-auto sm:w-auto" style={{ backgroundColor: brandColor }}>
-                  Go to application form
-                </a>
-              </footer>
-              <ApplicationFormPage key={jobId} job={job} jobId={jobId} brandColor={brandColor} />
-            </div>
-          </article>
-        ) : (
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h1 className="text-xl font-bold text-slate-900">Job unavailable</h1>
-            <p role="alert" className="mt-2 text-sm text-slate-600">{loadError}</p>
-          </section>
-        )}
-      </div>
-    </main>
-  );
-}
-
-function ApplicationFormPage({ job, jobId, brandColor }) {
-  const [formError, setFormError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-
-  const applicationFields = job.application_fields?.length ? job.application_fields : defaultApplicationFields;
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setFormError('');
-
-    const formData = new FormData(event.currentTarget);
-    const cvFile = formData.get('cv_file');
-    if (!cvFile || !(cvFile instanceof File) || cvFile.size === 0) {
-      setFormError('Please attach your CV before submitting.');
-      return;
-    }
-
-    formData.set('job_id', jobId);
-    setSubmitting(true);
-    try {
-      await axios.post(`${API_URL}/cvs/${jobId}/apply`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      setSubmitted(true);
-    } catch (error) {
-      setFormError(error.response?.data?.message || 'Your application could not be submitted. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  if (submitted) {
-    return (
-      <section id="application-form" className="public-application-success scroll-mt-6 rounded-2xl border border-blue-100 bg-blue-50 p-8 text-center">
-        <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-white text-2xl text-blue-600">✓</span>
-        <h2 className="mt-4 text-xl font-bold text-slate-900">Application received</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-600">Thank you for applying to {job.title}. Your application has been sent for review.</p>
-      </section>
-    );
+  if (loading || !job || (job.status && job.status !== 'active')) {
+    return <main className="pa-state"><h1>{loading ? 'Loading vacancy…' : 'Job unavailable'}</h1>
+      <p>{loadError || (!loading && 'This vacancy is no longer accepting applications.')}</p></main>;
   }
-
-  return (
-    <section id="application-form" className="scroll-mt-6 border-t border-slate-200 pt-8">
-      <div className="mb-6">
-        <h2 className="text-xl font-semibold text-slate-900">Application form</h2>
-        <p className="mt-1 text-sm text-slate-600">Complete the information requested by the employer.</p>
-      </div>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {applicationFields.map((field) => {
-          const commonClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100';
-          return (
-            <label key={field.id} className="block text-sm font-semibold text-slate-700">
-              {field.label}{field.required && <span className="ml-1 text-red-500">*</span>}
-              {field.type === 'file' || field.type === 'image' ? (
-                <>
-                  <input name={field.key} type="file" accept={field.type === 'image' || field.key === 'kur_file' ? 'image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif' : field.key === 'certificate_file' ? '.pdf,application/pdf' : '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document'} required={Boolean(field.required)} className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white text-sm font-normal file:mr-4 file:border-0 file:bg-blue-50 file:px-4 file:py-2.5 file:font-semibold file:text-blue-700" />
-                  <span className="mt-1 block text-xs font-normal text-slate-500">{field.type === 'image' || field.key === 'kur_file' ? 'JPEG, PNG, WebP or GIF image.' : field.key === 'certificate_file' ? 'PDF only.' : 'PDF or Word document (.pdf, .doc, .docx).'}</span>
-                </>
-              ) : field.type === 'textarea' ? (
-                <textarea name={field.key} required={Boolean(field.required)} rows="4" className={commonClass} />
-              ) : field.type === 'select' ? (
-                <select name={field.key} required={Boolean(field.required)} className={commonClass}>
-                  <option value="">Select an option</option>
-                  {(field.options || []).map((option) => <option key={option} value={option}>{option}</option>)}
-                </select>
-              ) : field.type === 'checkbox' ? (
-                <input name={field.key} type="checkbox" value="Yes" required={Boolean(field.required)} className="ml-2 h-4 w-4 rounded border-slate-300 align-middle" />
-              ) : (
-                <input name={field.key} type={['email', 'tel', 'url', 'number'].includes(field.type) ? field.type : 'text'} autoComplete={field.key === 'candidate_name' ? 'name' : field.key === 'candidate_email' ? 'email' : field.key === 'candidate_phone' ? 'tel' : undefined} required={Boolean(field.required)} className={commonClass} />
-              )}
-            </label>
-          );
-        })}
-
-        {formError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
-        <button type="submit" disabled={submitting} className="public-job-primary-action w-full rounded-lg px-5 py-3 text-sm font-semibold hover:opacity-90 disabled:cursor-wait disabled:opacity-60 sm:w-auto" style={{ backgroundColor: brandColor }}>
-          {submitting ? 'Submitting application...' : 'Submit application'}
-        </button>
-      </form>
-    </section>
-  );
+  const submit = async data => {
+    data.set('job_id', jobId);
+    await axios.post(API_URL + '/cvs/' + encodeURIComponent(jobId) + '/apply', data);
+  };
+  return <PublicApplication key={jobId} job={job} defaults={defaultApplicationFields}
+    startOnForm={pathname.endsWith('/form')} sanitize={sanitizeRichText} onSubmit={submit} />;
 }
 
 function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {

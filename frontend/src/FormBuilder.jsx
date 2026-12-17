@@ -10,10 +10,7 @@ const types = {
   select: ['Dropdown', List], radio: ['Single choice', CircleDot], multiselect: ['Multiple choice', ListChecks],
   checkbox: ['Consent', CheckSquare], section: ['Section heading', Heading],
 };
-const images = ['PNG','JPG','JPEG','WEBP','GIF'];
-const docs = ['PDF','DOC','DOCX'];
-const formats = field => field.key === 'cv_file' ? docs : field.type === 'image' || field.key === 'kur_file' ? images : [...docs,...images,'TXT','RTF','ODT','XLS','XLSX','CSV','PPT','PPTX'];
-const accepted = field => field.accept?.length ? field.accept : field.key === 'certificate_file' ? ['PDF'] : formats(field).slice(0,5);
+import { accepted, formats } from './fileFormats.js';
 const choices = ['select','radio','multiselect'];
 const core = ['candidate_name','candidate_email','cv_file'];
 const isUpload = f => ['file','image'].includes(f.type);

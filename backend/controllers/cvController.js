@@ -1,3 +1,4 @@
+const {validateApplication, isUploadField} = require('../services/applicationValidation');
 const mongoose = require('mongoose');
 const fs = require('fs');
 const path = require('path');
@@ -65,7 +66,7 @@ const normalizeCandidate = (body) => ({
 const uploadApplication = async (req, res) => {
   try {
     const { job_id, jobId } = req.body;
-    const targetJobId = job_id || jobId || req.params?.jobId;
+    const targetJobId = req.params?.jobId || job_id || jobId;
     const candidateData = normalizeCandidate(req.body);
     const candidateName = candidateData.candidate_name;
     const candidateEmail = candidateData.candidate_email;
@@ -112,50 +113,9 @@ const uploadApplication = async (req, res) => {
     const cvFile = getFile('cv_file');
     const certificateFile = getFile('certificate_file');
     const kurFile = getFile('kur_file');
-    const isUploadField = (field) => ['file', 'image'].includes(field.type);
-
-    if (!cvFile) return res.status(400).json({ message: 'Please upload your CV as a PDF or Word document.' });
-    for (const field of applicationFields) {
-      if (!field.required) continue;
-      const hasFile = isUploadField(field) && getFile(field.key);
-      const hasValue = !isUploadField(field) && String(req.body[field.key] || '').trim();
-      if (!hasFile && !hasValue) {
-        return res.status(400).json({ message: `${field.label || 'A required field'} is required.` });
-      }
-    }
-
-    const allowedDocumentExtensions = ['.pdf', '.doc', '.docx'];
-    const allowedImageTypes = {
-      '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.png': 'image/png',
-      '.webp': 'image/webp',
-      '.gif': 'image/gif',
-    };
-    for (const file of files) {
-      const extension = path.extname(file.originalname || '').toLowerCase();
-      const field = applicationFields.find((item) => item.key === file.fieldname);
-      const expectedType = file.fieldname === 'kur_file' ? 'image' : field?.type;
-      if (file.fieldname === 'cv_file' || file.fieldname === 'certificate_file') {
-        if (!allowedDocumentExtensions.includes(extension)) {
-          return res.status(400).json({ message: 'CVs and certificates must be uploaded as PDF or Word documents.' });
-        }
-      } else if (expectedType === 'image') {
-        if (allowedImageTypes[extension] !== file.mimetype) {
-          return res.status(400).json({ message: `${field?.label || 'Image'} must be JPEG, PNG, WebP, or GIF.` });
-        }
-      } else if (expectedType === 'file') {
-        if (!allowedDocumentExtensions.includes(extension)) {
-          return res.status(400).json({ message: `${field?.label || 'Document'} must be a PDF or Word file.` });
-        }
-      } else {
-        return res.status(400).json({ message: 'An uploaded file does not match an application form upload field.' });
-      }
-    }
-
-    if (certificateFile && path.extname(certificateFile.originalname || '').toLowerCase() !== '.pdf') {
-      return res.status(400).json({ message: 'Certificate must be uploaded as a PDF file.' });
-    }
+    if (!cvFile) return res.status(400).json({ message: 'Please attach your CV.' });
+    const invalid = validateApplication(applicationFields, req.body, files);
+    if (invalid) return res.status(400).json({message:invalid});
 
     const absolutePath = path.resolve(cvFile.path);
     const extractedText = await extractTextFromFile(absolutePath, cvFile.mimetype);
@@ -171,11 +131,12 @@ const uploadApplication = async (req, res) => {
     const applicationResponses = {};
     for (const field of applicationFields) {
       if (!isUploadField(field) && req.body[field.key] !== undefined) {
-        applicationResponses[field.id] = String(req.body[field.key]).trim();
+        const value = req.body[field.key];
+        applicationResponses[field.id || field.key] = Array.isArray(value) ? value.join(', ') : String(value).trim();
       }
     }
     const applicationDocuments = files
-      .filter((file) => !['cv_file', 'certificate_file', 'kur_file'].includes(file.fieldname))
+      .filter((file) => ![cvFile, certificateFile, kurFile].includes(file))
       .map((file) => ({
         field_id: file.fieldname,
         original_name: sanitizeFileName(file.originalname || 'document'),
@@ -195,8 +156,8 @@ const uploadApplication = async (req, res) => {
       application_documents: applicationDocuments,
       cv_text: extractedText,
       cv_file_name: sanitizeFileName(cvFile.originalname || 'cv'),
-      certificate_file_name: sanitizeFileName(certificateFile.originalname || 'certificate.pdf'),
-      kur_file_name: sanitizeFileName(kurFile.originalname || 'kur'),
+      certificate_file_name: certificateFile ? sanitizeFileName(certificateFile.originalname) : '',
+      kur_file_name: kurFile ? sanitizeFileName(kurFile.originalname) : '',
       documents: {
         cv: buildDocumentRecord(cvFile, 'cv'),
         certificate: buildDocumentRecord(certificateFile, 'certificate'),
@@ -248,7 +209,12 @@ const uploadApplication = async (req, res) => {
   }
 };
 
-const uploadCV = uploadApplication;
+const uploadCV = async (req,res) => {
+  await uploadApplication(req,res);
+  if (res.statusCode >= 400 && res.statusCode < 500) {
+    await Promise.allSettled((req.files || []).map(file => fs.promises.unlink(file.path)));
+  }
+};
 
 const uploadManagerCVs = async (req, res) => {
   try {
