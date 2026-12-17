@@ -143,7 +143,13 @@ const getRanking = async (req, res) => {
       const previous = evaluationByCandidate.get(item.cv_id);
       if (!previous || new Date(item.evaluated_at) > new Date(previous.evaluated_at)) evaluationByCandidate.set(item.cv_id,item);
     }
-    const feedbackByCandidate = new Map(feedbacks.map((item) => [item.cv_id, item]));
+    const feedbackByCandidate = new Map();
+    for (const item of feedbacks) {
+      const previous = feedbackByCandidate.get(item.cv_id);
+      if (!previous || new Date(item.decision_date) > new Date(previous.decision_date)) {
+        feedbackByCandidate.set(item.cv_id, item);
+      }
+    }
     const interviewByCandidate = new Map(interviews.map((item) => [item.candidate_id, item]));
     const rankedCandidates = candidates.map((candidate) => {
       const evaluation = evaluationByCandidate.get(candidate.cv_id);

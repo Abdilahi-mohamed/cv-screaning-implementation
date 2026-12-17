@@ -18,7 +18,7 @@ function sources(report,criterion) {
     .filter(s=>s.matches.includes(criterion)).map(s=>s.name || s.kind);
 }
 
-function Evidence({row}) {
+export function Evidence({row}) {
   const records = parts(row);
   const matched = new Set(row.matched_requirements || []);
   const criteria = [...new Set([...matched,...(row.missing_requirements || [])])];
@@ -38,7 +38,7 @@ function Evidence({row}) {
   </div>;
 }
 
-function Explanation({row}) {
+export function Explanation({row}) {
   const records=parts(row);
   if (!records.length) return <>
     <p className="cr-note">{row.feedback || 'This evaluation has no saved point calculation.'}</p>
@@ -91,7 +91,7 @@ function Compare({row,others}) {
   </div>;
 }
 
-export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect,onOpen,onQuestions,demo=false}) {
+export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect,onOpen,onQuestions,onResults,demo=false}) {
   const [tab,setTab]=useState('Score');
   const [query,setQuery]=useState('');
   const visible=demo?rows.filter(x=>[x.candidate_name,...x.matched_requirements].join(' ').toLowerCase().includes(query.toLowerCase().trim())):rows;
@@ -110,7 +110,7 @@ export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect
           {visible.map(x=><button key={x.cv_id} type="button" aria-pressed={x===row} onClick={()=>onSelect(x.cv_id)}>
             <span className="cr-pos">{scored(x)?'#'+rank.get(x.score):'—'}</span>
             <span className="cr-badge">{initials(x.candidate_name)}</span>
-            <span className="cr-name"><b>{x.candidate_name}</b><small>{!scored(x)?'Awaiting score':demo?x.matched_requirements.length+' criteria matched':statuses[x.status] || 'Needs review'}</small></span>
+            <span className="cr-name"><b>{x.candidate_name}</b><small>{!scored(x)?'Awaiting score':demo&&!x.status?x.matched_requirements.length+' criteria matched':statuses[x.status] || 'Needs review'}</small></span>
             <strong>{scored(x)?fmt(x.score):'—'}</strong>
           </button>)}
         </div>
@@ -129,7 +129,7 @@ export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect
           </button>)}</div>
           {section==='Score'?<Explanation row={row}/>:section==='Evidence'?<Evidence row={row}/>:<Compare row={row} others={others}/>}
         </>:<p className="cr-note">No score yet. Run the evaluation to include this applicant in the ranking.</p>}
-        <div className="cr-line cr-end">{scored(row) && <button className="cr-open" type="button" onClick={()=>onQuestions(row.cv_id)}>Interview questions <ArrowRight size={15}/></button>}
+        <div className="cr-line cr-end">{scored(row) && <button type="button" onClick={()=>onResults(row.cv_id)}>Screening results</button>}{scored(row) && <button className="cr-open" type="button" onClick={()=>onQuestions(row.cv_id)}>Interview questions <ArrowRight size={15}/></button>}
           <button type="button" onClick={()=>onOpen(row.cv_id)}>{demo?<ScanLine size={16}/>:<FileText size={16}/>}{demo?'Replay scan':'Review application'}<ArrowRight size={15}/></button>
         </div>
       </div>}

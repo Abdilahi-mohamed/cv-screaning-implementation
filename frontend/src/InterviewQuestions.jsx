@@ -39,7 +39,7 @@ function group(q) {
   return 'Technical';
 }
 
-export default function InterviewQuestions({jobs=[],selectedJobId,setSelectedJobId,api,preview,candidateId,onBack,onSave}) {
+export default function InterviewQuestions({jobs=[],selectedJobId,setSelectedJobId,api,preview,candidateId,openView,onBack,onSave}) {
   const navigate = useNavigate();
   const {state} = useLocation();
   const jobId = selectedJobId || jobs[0]?.job_id;
@@ -106,7 +106,7 @@ export default function InterviewQuestions({jobs=[],selectedJobId,setSelectedJob
             <h3><BriefcaseBusiness size={17}/>Job requirements</h3>
             {(row.scan_report?.criteria || [...(row.matched_requirements||[]),...(row.missing_requirements||[])]).map(x=>
               <div className="sc-row" key={x}>{x}{row.missing_requirements?.includes(x)?<em>Clarify</em>:row.matched_requirements?.includes(x)?<Check size={15}/>:null}</div>)}
-            {!preview && <button onClick={()=>navigate('/results',{state:{jobId,candidateId:row.cv_id}})}>Open screening result</button>}
+            {<button onClick={()=>preview?openView('results',row.cv_id):navigate('/results',{state:{jobId,candidateId:row.cv_id}})}>Open screening result</button>}
           </div>
         </aside>
         <Guide key={jobId+':'+row.cv_id} {...{row,title,busy,generate}} scheduleKey={'interview-date:'+(preview?'preview':jobId)+':'+row.cv_id}/>
