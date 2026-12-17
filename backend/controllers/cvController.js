@@ -1,4 +1,5 @@
 const {validateApplication, isUploadField} = require('../services/applicationValidation');
+const {scanApplication,beginScan} = require('../services/applicationScan');
 const mongoose = require('mongoose');
 const fs = require('fs');
 const path = require('path');
@@ -64,6 +65,7 @@ const normalizeCandidate = (body) => ({
 });
 
 const uploadApplication = async (req, res) => {
+  let scan;
   try {
     const { job_id, jobId } = req.body;
     const targetJobId = req.params?.jobId || job_id || jobId;
@@ -117,17 +119,20 @@ const uploadApplication = async (req, res) => {
     const invalid = validateApplication(applicationFields, req.body, files);
     if (invalid) return res.status(400).json({message:invalid});
 
-    const absolutePath = path.resolve(cvFile.path);
-    const extractedText = await extractTextFromFile(absolutePath, cvFile.mimetype);
+    const cvId = generateId('cv');
+    scan = beginScan(targetJobId, cvId, candidateName);
+    const {cv_text:extractedText,scan_report,text,requirements,match}=await scanApplication({
+      job,fields:applicationFields,body:req.body,files,advance:scan.advance,
+    });
 
     if (!extractedText.trim()) {
       return res.status(400).json({ message: 'Could not read text from the uploaded CV. Please upload a text-based PDF or Word document.' });
     }
 
     const jobDescription = plainText(job.description);
-    const similarity = computeJobSimilarity(extractedText, jobDescription, job.rubric);
-    const cvId = generateId('cv');
-    const evaluation = await evaluateWithOpenRouter(extractedText, jobDescription, job.rubric);
+    const similarity = computeJobSimilarity(text, jobDescription, requirements);
+    const evaluation = await evaluateWithOpenRouter(text, jobDescription, requirements);
+    scan.advance(4);
     const applicationResponses = {};
     for (const field of applicationFields) {
       if (!isUploadField(field) && req.body[field.key] !== undefined) {
@@ -154,6 +159,7 @@ const uploadApplication = async (req, res) => {
       candidate_city: candidateData.candidate_city,
       application_responses: applicationResponses,
       application_documents: applicationDocuments,
+      scan_report,
       cv_text: extractedText,
       cv_file_name: sanitizeFileName(cvFile.originalname || 'cv'),
       certificate_file_name: certificateFile ? sanitizeFileName(certificateFile.originalname) : '',
@@ -173,6 +179,7 @@ const uploadApplication = async (req, res) => {
       cv_id: cvId,
       job_id: targetJobId,
       final_score: evaluation.final_score,
+      ...match,
       details: evaluation.details,
       feedback: evaluation.feedback,
       claude_response: JSON.stringify(evaluation),
@@ -182,30 +189,16 @@ const uploadApplication = async (req, res) => {
     if (useMemory()) {
       getStore().cvs.unshift(record);
       getStore().evaluations.unshift(evaluationRecord);
-      return res.status(201).json({
-        cv_id: record.cv_id,
-        job_id: targetJobId,
-        similarity_score: similarity,
-        score: evaluation.final_score,
-        feedback: evaluation.feedback,
-        status: 'evaluated',
-        cv: record,
-      });
+      return res.status(201).json({cv_id:record.cv_id,job_id:targetJobId,status:'evaluated'});
     }
 
     const cv = await CV.create(record);
     await Evaluation.create(evaluationRecord);
-    return res.status(201).json({
-      cv_id: cv.cv_id,
-      job_id: targetJobId,
-      similarity_score: similarity,
-      score: evaluation.final_score,
-      feedback: evaluation.feedback,
-      status: 'evaluated',
-      cv,
-    });
+    return res.status(201).json({cv_id:cv.cv_id,job_id:targetJobId,status:'evaluated'});
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Unable to upload application.' });
+  } finally {
+    scan?.finish();
   }
 };
 

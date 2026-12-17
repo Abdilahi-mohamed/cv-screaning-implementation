@@ -128,6 +128,7 @@ const runRejectedApplicationRetention = async () => {
               candidate_linkedin: '',
               candidate_city: '',
               application_responses: {},
+              scan_report: null,
               application_documents: [],
               cv_text: '',
               cv_file_name: '',

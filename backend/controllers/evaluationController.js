@@ -5,38 +5,12 @@ const InterviewQuestion = require('../models/InterviewQuestion');
 const Job = require('../models/Job');
 const RecruitmentConversation = require('../models/RecruitmentConversation');
 const { getStore } = require('../data/store');
-const { evaluateWithOpenRouter, generateInterviewQuestions, criterionMatches } = require('../services/openRouterService');
+const { evaluateWithOpenRouter, generateInterviewQuestions } = require('../services/openRouterService');
 const { generateId } = require('../utils/helpers');
 
 const useMemory = () => mongoose.connection.readyState !== 1;
-const getRequirements = (job) => ({
-  ...(job.rubric?.toObject?.() || job.rubric || {}),
-  job_title: job.title,
-  must_have: job.rubric?.must_have?.length ? job.rubric.must_have : job.required_skills || [],
-  required_skills: job.required_skills || [],
-  required_qualifications: job.required_qualifications || [],
-  required_experience: job.required_experience || '',
-  education_requirements: job.education_requirements || [],
-  other_requirements: job.other_requirements || [],
-  responsibilities: job.responsibilities || job.description || '',
-  experience_requirements: job.required_experience ? [job.required_experience] : [],
-});
-
-const analyzeRequirements = (cvText, requirements) => {
-  const criteria = [...new Set([
-    ...(requirements.must_have || []),
-    ...(requirements.required_qualifications || []),
-    ...(requirements.education_requirements || []),
-    ...(requirements.other_requirements || []),
-    ...(requirements.experience_requirements || []),
-  ].map((criterion) => String(criterion).trim()).filter(Boolean))];
-  const matched = criteria.filter((criterion) => criterionMatches(cvText, criterion));
-  return {
-    matched_requirements: matched,
-    missing_requirements: criteria.filter((criterion) => !matched.includes(criterion)),
-  };
-};
-
+const {getRequirements, analyzeRequirements} = require('../services/requirements');
+const {screeningText} = require('../services/applicationScan');
 const loadJob = async (jobId) => (
   useMemory()
     ? getStore().jobs.find((item) => item.job_id === jobId)
@@ -74,7 +48,7 @@ const analyzeJobCVs = async (req, res) => {
     const requirements = getRequirements(job);
     const analyzed = [];
     for (const cv of cvs) {
-      const evaluation = await evaluateWithOpenRouter(cv.cv_text, job.responsibilities || job.description, requirements);
+      const evaluation = await evaluateWithOpenRouter(screeningText(cv), job.responsibilities || job.description, requirements);
       const record = {
         evaluation_id: generateId('eval'),
         cv_id: cv.cv_id,
@@ -120,7 +94,7 @@ const matchJobCVs = async (req, res) => {
     for (const evaluation of evaluations) {
       const cv = cvs.find((candidate) => candidate.cv_id === evaluation.cv_id);
       if (!cv) continue;
-      const match = analyzeRequirements(cv.cv_text, requirements);
+      const match = analyzeRequirements(screeningText(cv), requirements);
       if (useMemory()) {
         Object.assign(evaluation, match);
       } else {
@@ -152,7 +126,7 @@ const generateJobQuestions = async (req, res) => {
     for (const evaluation of evaluations) {
       const candidate = cvs.find((cv) => cv.cv_id === evaluation.cv_id);
       if (!candidate) continue;
-      const questions = await generateInterviewQuestions(candidate.cv_text, job.responsibilities || job.description, requirements, candidate.candidate_name);
+      const questions = await generateInterviewQuestions(screeningText(candidate), job.responsibilities || job.description, requirements, candidate.candidate_name);
       const questionRecord = {
         question_id: generateId('questions'),
         candidate_id: candidate.cv_id,
@@ -213,7 +187,7 @@ const generateCandidateQuestions = async (req, res) => {
     }
 
     const questions = await generateInterviewQuestions(
-      candidate.cv_text,
+      screeningText(candidate),
       job.responsibilities || job.description,
       getRequirements(job),
       candidate.candidate_name,
@@ -302,7 +276,7 @@ const evaluateCV = async (req, res) => {
       return res.status(404).json({ message: 'Job not found.' });
     }
 
-    const evaluation = await evaluateWithOpenRouter(cv.cv_text, job.responsibilities || job.description, job.rubric);
+    const evaluation = await evaluateWithOpenRouter(screeningText(cv), job.responsibilities || job.description, getRequirements(job));
     const evaluationId = generateId('eval');
 
     const result = {
