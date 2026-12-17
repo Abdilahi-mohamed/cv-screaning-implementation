@@ -1,3 +1,4 @@
+import CandidateRankings from './CandidateRankings';
 import {useEffect,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import axios from 'axios';
@@ -103,12 +104,12 @@ function TestForm({onResult,onClose}) {
   </form>;
 }
 
-export default function ScanWorkspace({demo=false,jobs=[],jobId,selectJob,api,offline=false}) {
+export default function ScanWorkspace({demo=false,startRanked=false,jobs=[],jobId,selectJob,api,offline=false}) {
   const navigate=useNavigate();
   const [rows,setRows]=useState(demo?examples:[]);
   const [pending,setPending]=useState([]);
   const [selected,setSelected]=useState('');
-  const [view,setView]=useState('scan');
+  const [view,setView]=useState(startRanked?'rank':'scan');
   const [index,setIndex]=useState(0);
   const [playing,setPlaying]=useState(false);
   const [error,setError]=useState('');
@@ -161,13 +162,7 @@ export default function ScanWorkspace({demo=false,jobs=[],jobId,selectJob,api,of
     {pending.map(item=><div key={item.cv_id} className="sc-card sc-row"><b>{item.candidate_name}</b><span>Live · {stages[item.stage][1]}</span><progress max={5} value={item.stage+1}/></div>)}
     {view==='test'?<TestForm onClose={()=>setView('scan')} onResult={result=>{setRows([result,...rows]);replay(result.cv_id);}}/>:
       !row?<div className="sc-card">{loading?'Loading applications…':'No completed applications yet. Scans start when applicants submit the public form.'}</div>:
-      view==='rank'?<section className="sc-card">
-        <div className="sc-row"><h2>Ranked by score</h2><small>Out of 100</small></div>
-        {ranked.map((x,i)=><button key={x.cv_id} className="sc-person" onClick={()=>replay(x.cv_id)}>
-          <span>#{i+1}</span><span className="sc-avatar">{initials(x.candidate_name)}</span><span><b>{x.candidate_name}</b><small>{x.matched_requirements.length} criteria matched</small></span>
-          <strong>{x.score}</strong><ArrowRight size={17}/></button>)}
-        <p className="sc-note">Sample scoring · Skills 50% · Experience 25% · Qualifications 25%. Select an applicant to replay their scan.</p>
-      </section>:
+      view==='rank'?<CandidateRankings demo rows={ranked} selectedId={selected} onSelect={setSelected} onOpen={replay}/>:
       <section className="sc-card">
         <div className="sc-row sc-applicant">
           <div className="sc-actions"><span className="sc-avatar">{initials(row.candidate_name)}</span>

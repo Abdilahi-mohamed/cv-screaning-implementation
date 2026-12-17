@@ -67,7 +67,50 @@
     ],
     "missing_requirements": [
       "CI/CD"
-    ]
+    ],
+    "score_breakdown": {
+      "engine": "Local rules",
+      "parts": [
+        {
+          "key": "skills",
+          "score": 75,
+          "maximum": 50,
+          "points": 37.5,
+          "matched": [
+            "AWS",
+            "Terraform",
+            "Linux"
+          ],
+          "missing": [
+            "CI/CD"
+          ],
+          "reason": ""
+        },
+        {
+          "key": "experience",
+          "score": 100,
+          "maximum": 25,
+          "points": 25,
+          "matched": [
+            "3 years"
+          ],
+          "missing": [],
+          "reason": ""
+        },
+        {
+          "key": "education",
+          "score": 100,
+          "maximum": 25,
+          "points": 25,
+          "matched": [
+            "AWS Solutions Architect"
+          ],
+          "missing": [],
+          "reason": ""
+        }
+      ],
+      "total": 87.5
+    }
   },
   {
     "cv_id": "Omar",
@@ -137,7 +180,49 @@
     ],
     "missing_requirements": [
       "AWS Solutions Architect"
-    ]
+    ],
+    "score_breakdown": {
+      "engine": "Local rules",
+      "parts": [
+        {
+          "key": "skills",
+          "score": 100,
+          "maximum": 50,
+          "points": 50,
+          "matched": [
+            "AWS",
+            "Terraform",
+            "Linux",
+            "CI/CD"
+          ],
+          "missing": [],
+          "reason": ""
+        },
+        {
+          "key": "experience",
+          "score": 100,
+          "maximum": 25,
+          "points": 25,
+          "matched": [
+            "3 years"
+          ],
+          "missing": [],
+          "reason": ""
+        },
+        {
+          "key": "education",
+          "score": 0,
+          "maximum": 25,
+          "points": 0,
+          "matched": [],
+          "missing": [
+            "AWS Solutions Architect"
+          ],
+          "reason": ""
+        }
+      ],
+      "total": 75
+    }
   },
   {
     "cv_id": "Fartun",
@@ -205,7 +290,50 @@
       "Terraform",
       "CI/CD",
       "3 years"
-    ]
+    ],
+    "score_breakdown": {
+      "engine": "Local rules",
+      "parts": [
+        {
+          "key": "skills",
+          "score": 50,
+          "maximum": 50,
+          "points": 25,
+          "matched": [
+            "AWS",
+            "Linux"
+          ],
+          "missing": [
+            "Terraform",
+            "CI/CD"
+          ],
+          "reason": ""
+        },
+        {
+          "key": "experience",
+          "score": 0,
+          "maximum": 25,
+          "points": 0,
+          "matched": [],
+          "missing": [
+            "3 years"
+          ],
+          "reason": ""
+        },
+        {
+          "key": "education",
+          "score": 100,
+          "maximum": 25,
+          "points": 25,
+          "matched": [
+            "AWS Solutions Architect"
+          ],
+          "missing": [],
+          "reason": ""
+        }
+      ],
+      "total": 50
+    }
   },
   {
     "cv_id": "Ali",
@@ -263,6 +391,49 @@
       "AWS",
       "CI/CD",
       "AWS Solutions Architect"
-    ]
+    ],
+    "score_breakdown": {
+      "engine": "Local rules",
+      "parts": [
+        {
+          "key": "skills",
+          "score": 50,
+          "maximum": 50,
+          "points": 25,
+          "matched": [
+            "Terraform",
+            "Linux"
+          ],
+          "missing": [
+            "AWS",
+            "CI/CD"
+          ],
+          "reason": ""
+        },
+        {
+          "key": "experience",
+          "score": 100,
+          "maximum": 25,
+          "points": 25,
+          "matched": [
+            "3 years"
+          ],
+          "missing": [],
+          "reason": ""
+        },
+        {
+          "key": "education",
+          "score": 0,
+          "maximum": 25,
+          "points": 0,
+          "matched": [],
+          "missing": [
+            "AWS Solutions Architect"
+          ],
+          "reason": ""
+        }
+      ],
+      "total": 50
+    }
   }
 ]

@@ -5,6 +5,7 @@ const evaluationSchema = new mongoose.Schema({
   cv_id: { type: String, required: true },
   job_id: { type: String, required: true },
   final_score: { type: Number, default: 0 },
+  score_breakdown: {type: mongoose.Schema.Types.Mixed, default: null},
   details: {
     skills_score: { type: Number, default: 0 },
     experience_score: { type: Number, default: 0 },

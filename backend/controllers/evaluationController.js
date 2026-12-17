@@ -50,10 +50,12 @@ const analyzeJobCVs = async (req, res) => {
     for (const cv of cvs) {
       const evaluation = await evaluateWithOpenRouter(screeningText(cv), job.responsibilities || job.description, requirements);
       const record = {
+        ...analyzeRequirements(screeningText(cv),requirements),
         evaluation_id: generateId('eval'),
         cv_id: cv.cv_id,
         job_id: job.job_id,
         final_score: evaluation.final_score,
+        score_breakdown: evaluation.score_breakdown,
         details: evaluation.details,
         feedback: evaluation.feedback,
         claude_response: JSON.stringify(evaluation),
@@ -281,9 +283,11 @@ const evaluateCV = async (req, res) => {
 
     const result = {
       evaluation_id: evaluationId,
+      ...analyzeRequirements(screeningText(cv),getRequirements(job)),
       cv_id,
       job_id,
       final_score: evaluation.final_score,
+      score_breakdown: evaluation.score_breakdown,
       details: evaluation.details,
       feedback: evaluation.feedback,
       claude_response: JSON.stringify(evaluation),
@@ -291,13 +295,13 @@ const evaluateCV = async (req, res) => {
     };
 
     if (useMemory()) {
-      getStore().evaluations.unshift(result);
+      await saveEvaluation(result);
       const target = getStore().cvs.find((item) => item.cv_id === cv_id);
       if (target) target.status = 'evaluated';
       return res.status(201).json({ score: evaluation.final_score, feedback: evaluation.feedback, details: evaluation.details });
     }
 
-    await Evaluation.create(result);
+    await saveEvaluation(result);
     cv.status = 'evaluated';
     await cv.save();
 

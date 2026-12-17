@@ -138,7 +138,11 @@ const getRanking = async (req, res) => {
         Feedback.find({ job_id: jobId }),
         InterviewQuestion.find({ job_id: jobId }),
       ]);
-    const evaluationByCandidate = new Map(evaluations.map((item) => [item.cv_id, item]));
+    const evaluationByCandidate = new Map();
+    for (const item of evaluations) {
+      const previous = evaluationByCandidate.get(item.cv_id);
+      if (!previous || new Date(item.evaluated_at) > new Date(previous.evaluated_at)) evaluationByCandidate.set(item.cv_id,item);
+    }
     const feedbackByCandidate = new Map(feedbacks.map((item) => [item.cv_id, item]));
     const interviewByCandidate = new Map(interviews.map((item) => [item.candidate_id, item]));
     const rankedCandidates = candidates.map((candidate) => {
@@ -155,6 +159,7 @@ const getRanking = async (req, res) => {
         address: candidate.candidate_address || '',
         uploaded_at: candidate.uploaded_at || null,
         score: evaluation ? evaluation.final_score : null,
+        score_breakdown: evaluation?.score_breakdown || null,
         analysis_status: evaluation ? 'analyzed' : 'not_analyzed',
         scan_report: candidate.scan_report || null,
         status: candidate.status === 'shortlisted' ? 'shortlisted' : candidate.status === 'rejected' ? 'rejected' : 'pending_decision',
@@ -174,7 +179,11 @@ const getRanking = async (req, res) => {
       if (a.score === null) return b.score === null ? 0 : 1;
       if (b.score === null) return -1;
       return b.score - a.score;
-    }).map((candidate, index) => ({ ...candidate, rank: candidate.score === null ? null : index + 1 }));
+    });
+    rankedCandidates.forEach((candidate,index)=>{
+      candidate.rank = candidate.score === null ? null :
+        candidate.score === rankedCandidates[index-1]?.score ? rankedCandidates[index-1].rank : index+1;
+    });
 
     return res.json({ job_id: jobId, ranking: rankedCandidates, scanning: activeScans(jobId) });
   } catch (error) {
