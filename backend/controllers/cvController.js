@@ -179,6 +179,7 @@ const uploadApplication = async (req, res) => {
       cv_id: cvId,
       job_id: targetJobId,
       final_score: evaluation.final_score,
+      score_breakdown: evaluation.score_breakdown,
       ...match,
       details: evaluation.details,
       feedback: evaluation.feedback,

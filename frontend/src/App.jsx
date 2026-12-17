@@ -1,3 +1,4 @@
+import CandidateRankings from './CandidateRankings';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
@@ -162,6 +163,7 @@ function App() {
       <Suspense fallback={null}>
         <Routes>
           {import.meta.env.DEV && <Route path="/preview/application" element={<PublicApplication sanitize={sanitizeRichText} demo />} />}
+          {import.meta.env.DEV && <Route path="/preview/rankings" element={<ScanWorkspace demo startRanked />} />}
           {import.meta.env.DEV && <Route path="/preview/scan" element={<ScanWorkspace demo />} />}
           {import.meta.env.DEV && <Route path="/preview/create-job" element={<LocalJobPreview />} />}
           <Route path="/" element={<LandingPage />} />
@@ -257,7 +259,7 @@ function AppShell({ theme, setTheme, user, onLogout }) {
     { label: 'Dashboard', icon: LayoutDashboard, to: '/dashboard' },
     { label: 'New Jobs', icon: Link2, to: '/upload' },
     { label: 'AI Scanning', icon: Sparkles, to: '/ai-scanning' },
-    { label: 'Candidates', icon: Users, to: '/rankings' },
+    { label: 'Candidate Rankings', icon: Users, to: '/rankings' },
     { label: 'Screening Results', icon: ClipboardCheck, to: '/results' },
     { label: 'Analytics & Interviews', icon: BriefcaseBusiness, to: '/interview-questions' },
     { label: 'Settings', icon: SettingsIcon, to: '/settings' },
@@ -1763,6 +1765,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
         <label htmlFor="ranking-job-select">Job</label>
         <select id="ranking-job-select" value={jobId} onChange={(event) => {
           setHasChosenJob(true);
+          setRanking([]);
           setSelectedJobId(event.target.value);
           setShowCandidateWorkspace(false);
           setActiveDocumentType('');
@@ -1781,7 +1784,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
       {loading && <p role="status" className="rankings-notice">Loading candidate rankings…</p>}
 
       <section className="rankings-stat-grid" aria-label="Candidate screening summary">
-        <article className="rankings-stat-card"><p>CVs screened</p><strong>{totalCandidates}</strong><small>{processingCandidates} awaiting analysis</small></article>
+        <article className="rankings-stat-card"><p>Applications</p><strong>{totalCandidates}</strong><small>{processingCandidates} awaiting analysis</small></article>
         <article className="rankings-stat-card"><p>Shortlisted</p><strong className="is-good">{shortlistedCandidates}</strong><small>Based on saved decisions</small></article>
         <article className="rankings-stat-card"><p>Needs review</p><strong className="is-review">{reviewCandidates}</strong><small>Awaiting a decision</small></article>
         <article className="rankings-stat-card"><p>Rejected</p><strong className="is-low">{rejectedCandidates}</strong><small>Based on saved decisions</small></article>
@@ -1803,34 +1806,13 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
             <option value="score">Highest score first</option><option value="newest">Newest first</option>
           </select>
         </div>
-        <div className="rankings-table-scroll">
-          <table className="rankings-table">
-            <thead><tr><th>#</th><th>Candidate</th><th>Match</th><th>Required skills</th><th>Status</th><th>Uploaded</th><th><span className="rankings-visually-hidden">Actions</span></th></tr></thead>
-            <tbody>
-              {visibleRows.map((candidate) => {
-                const matchedCount = candidate.matched_requirements?.length || 0;
-                const skillsTotal = selectedJob?.required_skills?.length || selectedJob?.rubric?.must_have?.length || 0;
-                const status = candidate.analysis_status !== 'analyzed' ? 'pending' : candidate.status === 'shortlisted' ? 'shortlisted' : candidate.status === 'rejected' ? 'rejected' : 'review';
-                const score = candidate.score === null || candidate.score === undefined ? null : Math.max(0, Math.min(100, Number(candidate.score)));
-                const isSelected = candidate.cv_id === activeCandidate?.cv_id;
-                return <tr key={candidate.cv_id || candidate.email} className={isSelected ? 'is-selected' : ''}>
-                  <td className="rankings-rank">{candidate.rank ?? '—'}</td>
-                  <td><button type="button" className="rankings-candidate-cell" onClick={() => selectCandidate(candidate.cv_id)}>
-                    <span className="rankings-avatar">{candidate.candidate_name?.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'C'}</span>
-                    <span><strong>{candidate.candidate_name}</strong><small>{candidate.email || 'Email unavailable'}</small></span>
-                  </button></td>
-                  <td>{score === null ? <span className="rankings-unscored">Not scored yet</span> : <span className="rankings-match"><strong className={score >= 75 ? 'is-good' : score >= 50 ? 'is-review' : 'is-low'}>{score}%</strong><span className="rankings-score-bar"><span className={score >= 75 ? 'is-good' : score >= 50 ? 'is-review' : 'is-low'} style={{ width: `${score}%` }} /></span></span>}</td>
-                  <td>{skillsTotal ? `${matchedCount} of ${skillsTotal}` : '—'}</td>
-                  <td><span className={`rankings-status-pill is-${status}`}>{status === 'shortlisted' ? <><CircleCheck size={15} aria-hidden="true" />Shortlisted</> : status === 'rejected' ? <><CircleX size={15} aria-hidden="true" />Rejected</> : status === 'review' ? <><Clock3 size={15} aria-hidden="true" />Needs review</> : <><CircleDashed size={15} aria-hidden="true" />Pending</>}</span></td>
-                  <td className="rankings-upload-date">{candidate.uploaded_at ? new Date(candidate.uploaded_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
-                  <td><button type="button" className="rankings-view-button" onClick={() => { selectCandidate(candidate.cv_id); setShowCandidateWorkspace(true); setActiveDocumentType(''); }}>View</button></td>
-                </tr>;
-              })}
-              {!loading && visibleRows.length === 0 && <tr><td colSpan="7" className="rankings-no-results">{ranking.length ? 'No candidates match these filters.' : 'No candidates have been uploaded for this job yet.'}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <p className="rankings-table-footer">Showing {visibleRows.length} of {totalCandidates} candidates · Open a candidate to review their documents and AI assessment.</p>
+        {!loading && <CandidateRankings rows={visibleRows} allRows={ranking} selectedId={activeCandidate?.cv_id}
+          onSelect={selectCandidate} onOpen={id=>{
+            selectCandidate(id);
+            setShowCandidateWorkspace(true);
+            setActiveDocumentType('');
+            requestAnimationFrame(()=>document.querySelector('.rankings-candidate-detail')?.scrollIntoView({block:'start'}));
+          }}/>}
       </section>
 
       {showCandidateWorkspace && activeCandidate && (

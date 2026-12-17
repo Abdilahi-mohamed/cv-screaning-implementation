@@ -58,7 +58,7 @@ const anonymizeRelatedRecords = async (candidate) => {
   await Promise.all([
     Evaluation.updateMany(
       { cv_id: candidate.cv_id, job_id: candidate.job_id },
-      { $set: { feedback: '', matched_requirements: [], missing_requirements: [], claude_response: '' } },
+      { $set: { feedback: '', score_breakdown: null, matched_requirements: [], missing_requirements: [], claude_response: '' } },
     ),
     Feedback.updateMany(
       { cv_id: candidate.cv_id, job_id: candidate.job_id },

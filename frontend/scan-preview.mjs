@@ -15,11 +15,12 @@ const {evaluateWithOpenRouter}=require('../backend/services/openRouterService');
 const job={title:'Cloud Engineer',required_skills:['AWS','Terraform','Linux','CI/CD'],required_experience:'3 years',
   required_qualifications:['AWS Solutions Architect'],rubric:{weights:{skills:50,experience:25,education:25,communication:0}}};
 const fields=[{key:'experience',label:'Years of experience',type:'number'},{key:'project',type:'textarea'}];
-const origin='http://127.0.0.1:5192';
-const server=await createServer({root:fileURLToPath(new URL('.',import.meta.url)),server:{host:'127.0.0.1',port:5192,strictPort:true,cors:false},
+const port=Number(process.env.SCAN_PREVIEW_PORT || 5192);
+const origin='http://127.0.0.1:'+port;
+const server=await createServer({root:fileURLToPath(new URL('.',import.meta.url)),server:{host:'127.0.0.1',port,strictPort:true,cors:false},
   plugins:[{name:'local-scan',configureServer(dev){
     dev.middlewares.use('/_scan', async (req,res)=>{
-      if(req.method!=='POST'||req.headers.origin!==origin||req.headers.host!=='127.0.0.1:5192'||req.headers['x-local-scan']!=='1'){
+      if(req.method!=='POST'||req.headers.origin!==origin||req.headers.host!=='127.0.0.1:'+port||req.headers['x-local-scan']!=='1'){
         res.writeHead(403).end();return;
       }
       const folder=await mkdtemp(join(tmpdir(),'cv-scan-'));
@@ -40,7 +41,7 @@ const server=await createServer({root:fileURLToPath(new URL('.',import.meta.url)
         const result=await evaluateWithOpenRouter(text,'',requirements);
         advance(4);
         res.end(JSON.stringify({row:{cv_id:randomUUID(),candidate_name:req.body.name || 'Test applicant',
-          scan_report,score:result.final_score,details:result.details,...match}})+'\n');
+          scan_report,score:result.final_score,score_breakdown:result.score_breakdown,details:result.details,...match}})+'\n');
       }catch(e){
         res.end(JSON.stringify({error:e.message})+'\n');
       }finally{await rm(folder,{recursive:true,force:true});}

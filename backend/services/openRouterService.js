@@ -107,6 +107,7 @@ const fallbackHeuristicScore = (cvText, jobDescription, rubric = {}) => {
     ['communication', communicationScore],
   ];
   const configuredWeight = categories.reduce((sum, [category]) => sum + Number(weights[category] || 0), 0);
+  // Keep the original calculation order so half-point rounding stays stable.
   const finalScore = configuredWeight
     ? categories.reduce((sum, [category, score]) => sum + score * Number(weights[category] || 0), 0) / configuredWeight
     : categories.reduce((sum, [, score]) => sum + score, 0) / categories.length;
@@ -114,14 +115,47 @@ const fallbackHeuristicScore = (cvText, jobDescription, rubric = {}) => {
   const preferredMatches = matches(preferredSkills).length;
   const preferredBonus = preferredSkills.length ? (preferredMatches / preferredSkills.length) * 5 : 0;
   const additionalScores = [otherRequirementsScore, responsibilityScore].filter((value) => value !== null);
+  const criteria = {
+    skills: requiredSkills.length ? requiredSkills : preferredSkills,
+    experience: experienceRequirements,
+    education: [...educationRequirements, ...requiredQualifications],
+    communication: communicationCriteria,
+    other: otherRequirements,
+    preferred: preferredSkills,
+  };
+  const parts = [];
+  function add(key, score, maximum, reason) {
+    if (!maximum || score === null) return;
+    const targets = [...new Set(criteria[key] || [])];
+    const matched = matches(targets);
+    parts.push({key, score, maximum, points: score * maximum / 100,
+      matched, missing: targets.filter(x=>!matched.includes(x)),
+      reason: targets.length ? '' : reason});
+  }
+  const base = additionalScores.length ? 80 : 100;
+  for (const [key,score] of categories) {
+    const share = configuredWeight ? Number(weights[key] || 0) / configuredWeight : 1 / categories.length;
+    add(key,score,base * share, {
+      skills: 'No skills configured.',
+      experience: score ? 'Experience terms found. No minimum specified.' : 'No experience terms found.',
+      education: score ? 'Education terms found. No qualification specified.' : 'No education terms found.',
+    }[key]);
+  }
+  if (additionalScores.length) {
+    const weight = 20 / additionalScores.length;
+    add('other',otherRequirementsScore,weight);
+    add('responsibilities',responsibilityScore,weight,'Share of job description keywords found in the application.');
+  }
+  if (preferredSkills.length) add('preferred',preferredBonus * 20,5);
   const adjustedScore = additionalScores.length
     ? finalScore * 0.8 + additionalScores.reduce((sum, value) => sum + value, 0) / additionalScores.length * 0.2
     : finalScore;
-  return clamp(Math.round(Math.min(adjustedScore + preferredBonus, 100)), 0, 100);
+  const total = adjustedScore + preferredBonus;
+  return {score: clamp(Math.round(total),0,100), breakdown: {engine:'Local rules',parts,total}};
 };
 
 const evaluateWithFallback = (cvText, jobDescription, rubric) => {
-  const score = fallbackHeuristicScore(cvText, jobDescription, rubric);
+  const {score,breakdown} = fallbackHeuristicScore(cvText, jobDescription, rubric);
   const matchPercent = (criteria = []) => {
     const usableCriteria = criteria.filter(Boolean);
     return usableCriteria.length
@@ -152,6 +186,7 @@ const evaluateWithFallback = (cvText, jobDescription, rubric) => {
 
   return {
     final_score: score,
+    score_breakdown: breakdown,
     details,
     feedback: missingSkills.length || missingAdditionalCriteria.length
       ? `Required skills not evidenced: ${missingSkills.join(', ') || 'none'}. Other criteria not evidenced: ${missingAdditionalCriteria.join(', ') || 'none'}.${responsibilityFeedback} Review the CV evidence before making a final decision.`
@@ -176,6 +211,7 @@ const evaluateWithOpenRouter = async (cvText, jobDescription, rubric = {}) => {
 
     return {
       final_score: clamp(Number(parsed.final_score || 0), 0, 100),
+      score_breakdown: {engine:'OpenRouter'},
       details: {
         skills_score: clamp(Number(parsed.details?.skills_score || 0), 0, 100),
         experience_score: clamp(Number(parsed.details?.experience_score || 0), 0, 100),
