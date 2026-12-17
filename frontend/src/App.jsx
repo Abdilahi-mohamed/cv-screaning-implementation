@@ -1,3 +1,4 @@
+import InterviewQuestions from './InterviewQuestions';
 import CandidateRankings from './CandidateRankings';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -163,6 +164,7 @@ function App() {
       <Suspense fallback={null}>
         <Routes>
           {import.meta.env.DEV && <Route path="/preview/application" element={<PublicApplication sanitize={sanitizeRichText} demo />} />}
+          {import.meta.env.DEV && <Route path="/preview/interview-questions" element={<ScanWorkspace demo startQuestions />} />}
           {import.meta.env.DEV && <Route path="/preview/rankings" element={<ScanWorkspace demo startRanked />} />}
           {import.meta.env.DEV && <Route path="/preview/scan" element={<ScanWorkspace demo />} />}
           {import.meta.env.DEV && <Route path="/preview/create-job" element={<LocalJobPreview />} />}
@@ -373,7 +375,7 @@ function AppShell({ theme, setTheme, user, onLogout }) {
               <Route path="/ai-scanning" element={<ScanWorkspace jobs={jobs} jobId={selectedJob?.job_id} selectJob={setSelectedJobId} api={API_URL} />} />
               <Route path="/rankings" element={<RankingsPage jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} saveFeedback={saveFeedback} />} />
               <Route path="/results" element={<ResultsPage jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} saveFeedback={saveFeedback} />} />
-              <Route path="/interview-questions" element={<InterviewQuestionsPage jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} />} />
+              <Route path="/interview-questions" element={<InterviewQuestions api={API_URL} key={selectedJobId} jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} />} />
               <Route path="/settings" element={<SettingsPage selectedJob={selectedJob} theme={theme} setTheme={setTheme} />} />
             </Routes>
           </main>
@@ -1807,7 +1809,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
           </select>
         </div>
         {!loading && <CandidateRankings rows={visibleRows} allRows={ranking} selectedId={activeCandidate?.cv_id}
-          onSelect={selectCandidate} onOpen={id=>{
+          onQuestions={candidateId=>navigate('/interview-questions',{state:{jobId,candidateId}})} onSelect={selectCandidate} onOpen={id=>{
             selectCandidate(id);
             setShowCandidateWorkspace(true);
             setActiveDocumentType('');
@@ -2276,241 +2278,6 @@ function ResultsPage({ jobs, selectedJobId, setSelectedJobId, saveFeedback }) {
           <button type="button" className="screening-interview-link" onClick={() => navigate('/interview-questions', { state: { jobId, candidateId: selectedCandidate.cv_id } })}>View interview questions</button>
         </section>
       </div>}
-    </div>
-  );
-}
-
-function InterviewQuestionsPage({ jobs, selectedJobId, setSelectedJobId }) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const jobId = selectedJobId || location.state?.jobId || jobs[0]?.job_id || '';
-  const [ranking, setRanking] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [focusedCandidateId, setFocusedCandidateId] = useState(location.state?.candidateId || '');
-  const [activeGroup, setActiveGroup] = useState('all');
-  const [generating, setGenerating] = useState(false);
-  const [showAddQuestion, setShowAddQuestion] = useState(false);
-  const [newQuestion, setNewQuestion] = useState('');
-  const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [scheduleDate, setScheduleDate] = useState('');
-  const [scheduleDates, setScheduleDates] = useState(() => {
-    const savedDates = {};
-    for (let index = 0; index < window.localStorage.length; index += 1) {
-      const key = window.localStorage.key(index);
-      if (key?.startsWith('interview-date:')) savedDates[key.slice('interview-date:'.length)] = window.localStorage.getItem(key) || '';
-    }
-    return savedDates;
-  });
-  const jobTitle = jobs.find((job) => job.job_id === jobId)?.title || 'Selected job';
-
-  useEffect(() => {
-    if (!jobId) return undefined;
-    let active = true;
-    const loadQuestions = async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const response = await axios.get(`${API_URL}/jobs/${jobId}/ranking`);
-        if (active) setRanking(Array.isArray(response.data?.ranking) ? response.data.ranking : []);
-      } catch (requestError) {
-        if (active) {
-          setRanking([]);
-          setError(requestError.response?.data?.message || 'Unable to load generated interview questions.');
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    loadQuestions();
-    return () => { active = false; };
-  }, [jobId]);
-
-  const selectedCandidate = ranking.find((candidate) => candidate.cv_id === focusedCandidateId) || ranking[0] || null;
-  const scheduleKey = selectedCandidate ? `${jobId}:${selectedCandidate.cv_id}` : '';
-  const scheduledDate = scheduleDates[scheduleKey] || '';
-  const getQuestionGroups = (questions = []) => {
-    const groups = { technical: [], gaps: [], experience: [], behavioural: [] };
-    questions.forEach((item, index) => {
-      const question = typeof item === 'string' ? { question: item } : item;
-      const category = `${question.category || ''} ${question.reason || ''}`.toLowerCase();
-      const group = /gap|missing|not listed|probe/.test(category)
-        ? 'gaps'
-        : /behavio|leadership|teamwork|communication|conflict/.test(category)
-          ? 'behavioural'
-          : /experience|project|achievement|career|work history/.test(category)
-            ? 'experience'
-            : 'technical';
-      groups[group].push({ ...question, index, group });
-    });
-    return groups;
-  };
-  const questionGroups = getQuestionGroups(selectedCandidate?.questions || []);
-  const questionGroupTabs = [
-    { key: 'all', label: 'All', count: Object.values(questionGroups).reduce((total, items) => total + items.length, 0) },
-    { key: 'technical', label: 'Technical', count: questionGroups.technical.length },
-    { key: 'gaps', label: 'Gaps to probe', count: questionGroups.gaps.length },
-    { key: 'experience', label: 'Experience', count: questionGroups.experience.length },
-    { key: 'behavioural', label: 'Behavioural', count: questionGroups.behavioural.length },
-  ];
-  const visibleQuestions = activeGroup === 'all'
-    ? Object.values(questionGroups).flat().sort((first, second) => first.index - second.index)
-    : questionGroups[activeGroup] || [];
-  const groupLabels = { technical: 'Technical', gaps: 'Gap to probe', experience: 'Experience', behavioural: 'Behavioural' };
-
-  const downloadQuestionsDocument = (candidate) => {
-    const groups = getQuestionGroups(candidate.questions);
-    const formatQuestions = (questions) => questions.length
-      ? questions.map((question, index) => [
-        `${index + 1}. ${question.question}`,
-        `Category: ${question.category || 'Job-related'}`,
-        question.reason ? `Reason: ${question.reason}` : '',
-        question.related_evidence ? `Related evidence: ${question.related_evidence}` : '',
-        question.evaluation_guidance ? `Evaluation guidance: ${question.evaluation_guidance}` : '',
-      ].filter(Boolean).join('\n')).join('\n\n')
-      : 'No questions in this section.';
-    const content = [
-      'INTERVIEW QUESTIONS',
-      `Candidate: ${candidate.candidate_name}`,
-      `Job: ${jobTitle}`,
-      ...Object.entries({ technical: 'TECHNICAL', gaps: 'GAPS TO PROBE', experience: 'EXPERIENCE', behavioural: 'BEHAVIOURAL' })
-        .flatMap(([key, title]) => ['', title, formatQuestions(groups[key])]),
-    ].join('\n');
-    const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `questions-and-interviews-${candidate.candidate_name.replace(/[^a-z0-9-]/gi, '-').toLowerCase()}.txt`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const regenerateQuestions = async () => {
-    if (!selectedCandidate || !jobId) return;
-    setGenerating(true);
-    setError('');
-    try {
-      const response = await axios.post(`${API_URL}/evaluations/${jobId}/candidates/${selectedCandidate.cv_id}/questions`);
-      const questions = Array.isArray(response.data?.questions) ? response.data.questions : [];
-      setRanking((current) => current.map((candidate) => candidate.cv_id === selectedCandidate.cv_id ? { ...candidate, questions } : candidate));
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to regenerate interview questions.');
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  const addManualQuestion = (event) => {
-    event.preventDefault();
-    const prompt = newQuestion.trim();
-    if (!prompt || !selectedCandidate) return;
-    setRanking((current) => current.map((candidate) => candidate.cv_id === selectedCandidate.cv_id
-      ? { ...candidate, questions: [...(candidate.questions || []), { question: prompt, category: 'Your question', reason: '', difficulty: 'interview' }] }
-      : candidate));
-    setNewQuestion('');
-    setShowAddQuestion(false);
-  };
-
-  const saveInterviewDate = (event) => {
-    event.preventDefault();
-    if (!scheduleDate || !selectedCandidate) return;
-    window.localStorage.setItem(`interview-date:${scheduleKey}`, scheduleDate);
-    setScheduleDates((current) => ({ ...current, [scheduleKey]: scheduleDate }));
-    setScheduleOpen(false);
-  };
-
-  return (
-    <div className="app-page interview-page">
-      <div className="interview-jobbar">
-        <label htmlFor="interview-job-select">Job</label>
-        <select id="interview-job-select" value={jobId} onChange={(event) => {
-          setSelectedJobId(event.target.value);
-          setFocusedCandidateId('');
-          setActiveGroup('all');
-        }} disabled={!jobs.length}>
-          {!jobs.length && <option value="">No jobs available</option>}
-          {jobs.map((job) => <option key={job.job_id} value={job.job_id}>{job.title}</option>)}
-        </select>
-      </div>
-      <div className="interview-heading">
-        <div>
-          <p className="interview-eyebrow">Interview pipeline</p>
-          <h1>Interview questions</h1>
-          <p>Questions written for each candidate from their CV and this job&apos;s requirements.</p>
-        </div>
-        <div className="interview-heading-actions">
-          <label htmlFor="interview-candidate-select">Candidate</label>
-          <select id="interview-candidate-select" value={selectedCandidate?.cv_id || ''} onChange={(event) => { setFocusedCandidateId(event.target.value); setActiveGroup('all'); }} disabled={!ranking.length}>
-            {!ranking.length && <option value="">No candidates</option>}
-            {ranking.map((candidate) => <option key={candidate.cv_id} value={candidate.cv_id}>{candidate.candidate_name} · {candidate.score ?? '—'}%</option>)}
-          </select>
-          {selectedCandidate?.questions?.length > 0 && <button type="button" className="interview-outline-button" onClick={() => downloadQuestionsDocument(selectedCandidate)}>Download questions</button>}
-          <button type="button" className="interview-outline-button" onClick={() => window.print()}><Printer size={16} aria-hidden="true" />Print / save PDF</button>
-        </div>
-      </div>
-
-      {loading && <p role="status" className="interview-notice">Loading candidate interview questions…</p>}
-      {error && <p role="alert" className="interview-error">{error}</p>}
-      {!loading && !error && !jobs.length && <p className="interview-empty">Create a job before viewing interview questions.</p>}
-      {!loading && !error && jobs.length > 0 && !ranking.length && <p className="interview-empty">No candidates are available for this job yet. Upload and evaluate CVs to prepare interview questions.</p>}
-
-      {selectedCandidate && !loading && (
-        <div className="interview-content-grid">
-          <section className="interview-questions-card">
-            <nav className="interview-tabs" aria-label="Question groups">
-              {questionGroupTabs.map((tab) => <button key={tab.key} type="button" aria-current={activeGroup === tab.key ? 'page' : undefined} onClick={() => setActiveGroup(tab.key)}>{tab.label} · {tab.count}</button>)}
-            </nav>
-            {visibleQuestions.length ? (
-              <ol className="interview-question-list">
-                {visibleQuestions.map((question, index) => {
-                  const key = question.group;
-                  return <li className="interview-question" key={`${selectedCandidate.cv_id}-${question.index}`}>
-                    <span className="interview-question-number">{index + 1}</span>
-                    <div className="interview-question-body">
-                      <p className="interview-question-category">{groupLabels[key]}</p>
-                      <p className="interview-question-prompt">{question.question}</p>
-                      {(question.reason || question.related_evidence) && <p className="interview-question-why"><Sparkles size={14} aria-hidden="true" /><span>Why: {question.reason || question.related_evidence}</span></p>}
-                    </div>
-                  </li>;
-                })}
-              </ol>
-            ) : <p className="interview-empty interview-empty-inline">{selectedCandidate.questions?.length ? 'No questions match this group.' : 'Questions have not been generated for this candidate yet.'}</p>}
-            {showAddQuestion && <form className="interview-add-question-form" onSubmit={addManualQuestion}>
-              <label htmlFor="manual-interview-question">Your interview question</label>
-              <textarea id="manual-interview-question" value={newQuestion} onChange={(event) => setNewQuestion(event.target.value)} maxLength={1000} rows={3} required placeholder="Write a question for this candidate…" />
-              <div><button type="button" className="interview-outline-button" onClick={() => { setShowAddQuestion(false); setNewQuestion(''); }}>Cancel</button><button type="submit" className="interview-primary-button">Add question</button></div>
-            </form>}
-            <div className="interview-question-actions">
-              <button type="button" className="interview-outline-button" onClick={() => setShowAddQuestion((visible) => !visible)}><Plus size={16} aria-hidden="true" />Add your own question</button>
-              <button type="button" className="interview-primary-button" onClick={regenerateQuestions} disabled={generating}><Sparkles size={16} aria-hidden="true" />{generating ? 'Generating…' : 'Regenerate questions'}</button>
-            </div>
-          </section>
-
-          <aside className="interview-side-cards">
-            <section className="interview-candidate-card">
-              <div className="interview-candidate-info">
-                <span className="interview-avatar">{selectedCandidate.candidate_name?.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase() || 'C'}</span>
-                <div><h2>{selectedCandidate.candidate_name}</h2><p>{jobTitle}</p></div>
-              </div>
-              <div className="interview-candidate-score">
-                <span className={`interview-status-pill is-${selectedCandidate.status === 'shortlisted' ? 'shortlisted' : selectedCandidate.status === 'rejected' ? 'rejected' : 'pending'}`}>{selectedCandidate.status === 'shortlisted' ? <><CircleCheck size={15} aria-hidden="true" />Shortlisted</> : selectedCandidate.status === 'rejected' ? <><CircleX size={15} aria-hidden="true" />Rejected</> : <><CircleDashed size={15} aria-hidden="true" />Pending decision</>}</span>
-                <strong>{selectedCandidate.score ?? '—'}{selectedCandidate.score !== null && selectedCandidate.score !== undefined ? '%' : ''}</strong>
-              </div>
-              <button type="button" className="interview-text-link" onClick={() => navigate('/results', { state: { jobId, candidateId: selectedCandidate.cv_id } })}><ExternalLink size={14} aria-hidden="true" />Open screening result</button>
-            </section>
-            <section className="interview-schedule-card">
-              <p className="interview-eyebrow">Interview</p>
-              <p className="interview-schedule-status">{scheduledDate ? new Date(scheduledDate).toLocaleString() : 'Not scheduled'}</p>
-              <p className="interview-schedule-hint">Add a date so you can keep track of the interview.</p>
-              {scheduleOpen ? <form onSubmit={saveInterviewDate}>
-                <label htmlFor="interview-date">Date and time</label>
-                <input id="interview-date" type="datetime-local" value={scheduleDate} onChange={(event) => setScheduleDate(event.target.value)} required />
-                <div><button type="button" className="interview-outline-button" onClick={() => setScheduleOpen(false)}>Cancel</button><button type="submit" className="interview-primary-button">Save date</button></div>
-              </form> : <button type="button" className="interview-outline-button" onClick={() => { setScheduleDate(scheduledDate); setScheduleOpen(true); }}>{scheduledDate ? 'Change interview date' : 'Set interview date'}</button>}
-              <p className="interview-local-note">Saved in this browser.</p>
-            </section>
-          </aside>
-        </div>
-      )}
     </div>
   );
 }
