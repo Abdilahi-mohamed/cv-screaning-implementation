@@ -276,6 +276,8 @@ const deleteCompany = async (req, res, next) => {
     await Session.deleteMany({ user_id: { $in: userIds } });
     await User.deleteMany({ _id: { $in: userIds } });
     company.status = 'deleted';
+    company.gmail_sender = '';
+    company.gmail_secret = undefined;
     company.updated_at = new Date();
     await company.save();
     return res.json({ company_id: company.company_id, deleted: true, data_retained: true });

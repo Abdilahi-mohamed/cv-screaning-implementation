@@ -1,7 +1,5 @@
-const nodemailer = require('nodemailer');
+const { companyTransport } = require('./companyGmail');
 const CV = require('../models/CV');
-
-const emailConfigured = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD);
 
 async function emailCandidate(req, res, next) {
   const { subject, message } = req.body || {};
@@ -22,21 +20,21 @@ async function emailCandidate(req, res, next) {
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(address)) {
     return res.status(400).json({ message: 'No valid email address for this applicant.' });
   }
-  if (!emailConfigured()) return res.status(503).json({ message: 'SMTP is not configured. Use your email app.' });
+  const sender = req.company.gmail_sender;
+  if (!sender) return res.status(503).json({ message: 'Connect your company Gmail in Settings.' });
+  if (req.body.sender !== sender) return res.status(409).json({ message: 'The sender changed. Reload Rankings before sending.' });
   try {
-    const port = Number(process.env.SMTP_PORT || 587);
-    const transport = nodemailer.createTransport({
-      host: process.env.SMTP_HOST, port, secure: port === 465, requireTLS: true,
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
-    });
+    const transport = await companyTransport(req.company.company_id, sender);
+    if (!transport) return res.status(503).json({ message: 'Check your Gmail connection in Settings.' });
     await transport.sendMail({
-      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      from: { name: req.company.name, address: sender },
       to: { address }, subject: subject.trim(), text: message.trim(),
     });
     return res.json({ message: 'Email accepted by the mail server.' });
-  } catch {
+  } catch (error) {
+    if (error.code === 'EAUTH') return res.status(502).json({ message: 'Reconnect Gmail in Settings before sending.' });
     return res.status(502).json({ message: 'Could not confirm sending. Check your mail service before retrying.' });
   }
 }
 
-module.exports = { emailConfigured, emailCandidate };
+module.exports = { emailCandidate };

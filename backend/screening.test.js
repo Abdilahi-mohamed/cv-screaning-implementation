@@ -9,6 +9,7 @@ const database = 'cv_test_' + randomUUID();
 process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/' + database;
 process.env.OPENROUTER_API_KEY = '';
 process.env.SMTP_HOST = '';
+process.env.GMAIL_ENCRYPTION_KEY = require('node:crypto').randomBytes(32).toString('hex');
 const app = require('./server');
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
@@ -101,14 +102,42 @@ test('HR login, public application, persistent ranking and shortlist', async t =
     assert.equal((await post(path.replace(cv_id, 'missing'), mail)).status, 404);
     assert.equal((await post(path, { ...mail, subject: 'Hi\nBcc: other@example.org' })).status, 400);
     const sent = [];
-    t.mock.method(require('nodemailer'), 'createTransport', () => ({
-      sendMail: async envelope => sent.push(envelope),
+    const sender = 'recruiting@example.org';
+    const appPassword = 'abcd efgh ijkl mnop';
+    t.mock.method(require('nodemailer'), 'createTransport', options => ({
+      verify: async () => {
+        if (options.auth.pass !== 'abcdefghijklmnop') throw Object.assign(new Error(), {code:'EAUTH'});
+      },
+      sendMail: async envelope => sent.push({ ...envelope, options }),
     }));
-    Object.assign(process.env, { SMTP_HOST: 'mock.invalid', SMTP_USER: 'hr@example.org', SMTP_PASSWORD: 'test' });
-    await request(path, mail);
+    const gmail = '/auth/gmail';
+    await Company.create({ company_id: 'second', name: 'Another company', status: 'active' });
+    const result = await request(gmail, { sender, appPassword, company_id: 'second' }, 'PUT');
+    assert.deepEqual(result, { sender, available: true });
+    const stored = await Company.findOne({ company_id: 'test' }).select('+gmail_secret');
+    assert.ok(stored.gmail_secret && !stored.gmail_secret.includes('abcdefghijklmnop'));
+    assert.equal((await Company.findOne({ company_id: 'test' })).gmail_secret, undefined);
+    assert.equal((await Company.findOne({ company_id: 'second' })).gmail_sender, '');
+    assert.equal((await request(job + '/ranking')).email_sender, sender);
+    const failed = await fetch(api + gmail, {
+      method: 'PUT', headers: {cookie, 'Content-Type':'application/json'},
+      body: JSON.stringify({sender:'new@example.org',appPassword:'xxxxxxxxxxxxxxxx'}),
+    });
+    assert.equal(failed.status, 400);
+    assert.deepEqual(await request(gmail), result);
+    assert.equal((await post(path, {...mail,sender:'other@example.org'})).status, 409);
+    await request(path, {...mail,sender});
     assert.equal(sent.length, 1);
+    assert.equal(sent[0].options.host, 'smtp.gmail.com');
+    assert.equal(sent[0].options.auth.user, sender);
+    assert.equal(sent[0].options.auth.pass, 'abcdefghijklmnop');
+    assert.equal(sent[0].from.address, sender);
     assert.equal(sent[0].to.address, 'test@example.org');
     assert.equal(sent[0].text, mail.message);
+    await request(gmail, undefined, 'DELETE');
+    assert.equal((await request(gmail)).sender, '');
+    assert.equal((await Company.findOne({ company_id: 'test' }).select('+gmail_secret')).gmail_secret, undefined);
+    assert.equal((await post(path, {...mail,sender})).status, 503);
     t.diagnostic('Local score ' + ranking[0].score + ' for ' + ranking[0].scan_report.cv.matches.join(', '));
     await request('/feedback', { job_id, cv_id, decision: 'shortlist' });
     assert.equal((await request(job + '/dashboard')).stats.shortlisted, 1);

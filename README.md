@@ -40,6 +40,22 @@ For OpenRouter-powered evaluation, candidate chat, and interview questions, set 
 
 The Settings page offers three workspace themes: Obsidian + Emerald (the default), Midnight + Violet, and Warm Ivory + Forest. The selected theme and desktop sidebar state are saved in browser local storage and apply across the dashboard and public job application pages.
 
+## Company Gmail
+
+Set a private, persistent `GMAIL_ENCRYPTION_KEY` on the backend before connecting accounts.
+Use 32 random bytes encoded as 64 hexadecimal characters. Keep the same key across
+restarts and backend instances. Losing the key requires reconnecting every sender.
+Use HTTPS outside localhost and allow outbound TLS to smtp.gmail.com on port 465.
+
+HR users with settings access can connect one sender per company under **Settings → Company Gmail**.
+Enter the address and a [Google App Password](https://support.google.com/accounts/answer/185833),
+then select **Verify & connect**. The backend verifies SMTP before replacing a saved
+connection. **Disconnect** removes the stored credential. Revoke unused passwords in Google.
+
+Under **Candidate Rankings → Profile**, check the sender and recipient before sending.
+Without a connected sender, **Open email app** only prepares a draft. The separate
+`SMTP_*` settings are for the public contact form.
+
 ## Production-like setup
 
 ```bash
