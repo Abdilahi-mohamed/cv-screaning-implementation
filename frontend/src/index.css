@@ -9904,3 +9904,10 @@ textarea {
 .app-shell:not(.public-job-page) [class*='bg-amber-700'] {
   background-color: var(--warning) !important;
 }
+.owner-shell .owner-account{max-width:610px;display:grid;gap:18px;padding:clamp(18px,3vw,32px);color:#17213a}
+.owner-account h2{display:flex;align-items:center;gap:9px;font-size:18px;font-weight:700}
+.owner-account fieldset{display:grid;gap:14px;border:0;min-width:0;margin:0;padding:0}
+.owner-account label,.owner-account legend{font-size:14px;font-weight:600}
+.owner-account p{font-size:13px;color:#53647c;margin:4px 0}
+.owner-account input{display:block;width:100%;margin-top:6px;border:1px solid #cad4e2;border-radius:8px;padding:11px 12px;background:white;color:#17213a;font-weight:400}
+.owner-account button{justify-self:start}

@@ -1,8 +1,28 @@
 const mongoose = require('mongoose');
 
+function databaseConfig(env) {
+  const hosted = env.RENDER === 'true' || env.NODE_ENV === 'production';
+  const uri = env.MONGODB_URI?.trim() || env.MONGO_URI?.trim();
+  if (hosted && !uri) {
+    throw new Error('Set MONGODB_URI to a reachable MongoDB database in the backend environment.');
+  }
+  const mongoUri = uri || 'mongodb://127.0.0.1:27017/cvevolution';
+  if (!/^mongodb(\+srv)?:\/\//i.test(mongoUri)) {
+    throw new Error('MONGODB_URI must start with mongodb:// or mongodb+srv://.');
+  }
+  const [hosts, database] = mongoUri.split('://')[1].split('?')[0].split('/');
+  if (hosted && /(^|,)(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(,|$)/i.test(hosts.split('@').pop())) {
+    throw new Error('MONGODB_URI points to localhost. Use the remote MongoDB connection string on the deployed backend.');
+  }
+  return {
+    mongoUri,
+    options: { serverSelectionTimeoutMS: hosted ? 15000 : 5000, ...(!database && { dbName: 'cvevolution' }) },
+  };
+}
+
 const connectDB = async () => {
-  const mongoUri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/cvevolution';
-  await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 });
+  const {mongoUri, options} = databaseConfig(process.env);
+  await mongoose.connect(mongoUri, options);
 
   const conversations = mongoose.connection.collection('recruitmentconversations');
   const existingIndexes = await conversations.indexes().catch((error) => {
@@ -38,3 +58,4 @@ const connectDB = async () => {
 };
 
 module.exports = connectDB;
+module.exports.databaseConfig = databaseConfig;

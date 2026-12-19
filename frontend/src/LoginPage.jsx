@@ -7,14 +7,14 @@ import './PublicSite.css';
 
 const api = import.meta.env.VITE_API_URL || '/api';
 
-function Password({label,name,creating}) {
+function Password({label,name}) {
   const [show,setShow] = useState(false);
   const action = (show?'Hide ':'Show ')+label.toLowerCase();
   return <>
     <label htmlFor={name}>{label}</label>
     <div className="ps-password">
-      <input id={name} name={name} type={show?'text':'password'} autoComplete={creating?'new-password':'current-password'}
-        required minLength={creating?8:1} maxLength={256}/>
+      <input id={name} name={name} type={show?'text':'password'} autoComplete="current-password"
+        required minLength={1} maxLength={256}/>
       <button type="button" aria-label={action} title={action} onClick={()=>setShow(!show)}>
         {show?<EyeOff size={19}/>:<Eye size={19}/>}
       </button>
@@ -25,12 +25,6 @@ function Password({label,name,creating}) {
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const register = new URLSearchParams(location.search).get('register')==='owner';
-  return <Access key={String(register)} {...{navigate,location,register}}/>;
-}
-
-function Access({navigate,location,register}) {
-  const creating = register;
   const [error,setError] = useState(location.state?.error || '');
   const [busy,setBusy] = useState(false);
   const [offline,setOffline] = useState(false);
@@ -62,29 +56,26 @@ function Access({navigate,location,register}) {
   async function submit(e) {
     e.preventDefault();
     if(busy)return;
-    const {username,password,confirm} = Object.fromEntries(new FormData(e.currentTarget));
-    if(creating && password!==confirm)return setError('Passwords do not match.');
+    const {username,password} = Object.fromEntries(new FormData(e.currentTarget));
     setBusy(true);
     setRestored(false);
     setOffline(false);
     setError('');
     try {
-      if(creating) {
-        const {data} = await axios.post(api+'/owner/auth/register',{username:username.trim(),password,confirm},{withCredentials:true});
-        return navigate('/login',{replace:true,state:{success:data.message}});
-      }
       const {data} = await axios.post(api+'/auth/login',{username:username.trim(),password},{withCredentials:true});
+      if (!['owner','hr'].includes(data?.user?.role)) return setError('Sign-in service unavailable. The server did not return an account.');
       if(data.user.role==='owner')return navigate('/owner',{replace:true});
       const from = location.state?.from;
       navigate(typeof from==='string' && /^\/(?!\/|owner|apply|login|register)/.test(from)?from:'/dashboard',{replace:true});
     } catch(e) {
+      if (e.response?.status === 404) return setError('The sign-in API is unavailable on this deployment. Contact your administrator.');
       const unavailable = (axios.isAxiosError(e) && !e.response)
         || [502, 503, 504].includes(e.response?.status)
         || (e.response?.status === 500 && !e.response.data?.message);
       setOffline(unavailable);
       setError(e.response?.data?.message || (unavailable
         ? 'Cannot reach the sign-in server. Checking the connection…'
-        : 'Unexpected sign-in response. Please check the API configuration.'));
+        : 'Sign-in failed. Please try again or contact your administrator.'));
     } finally {setBusy(false);}
   }
 
@@ -92,20 +83,18 @@ function Access({navigate,location,register}) {
     <div className="ps-login">
       <Brand/>
       <section>
-        <div className="ps-kicker"><ShieldCheck size={16}/>{register?'Super Admin only':'Workspace access'}</div>
-        <h1>{register?'Register Super Admin':'Welcome back'}</h1>
-        <p>{register?'Super Admin access only. New public requests need approval from an existing administrator.':'Sign in with your company HR or Super Admin account.'}</p>
+        <div className="ps-kicker"><ShieldCheck size={16}/>Workspace access</div>
+        <h1>Welcome back</h1>
+        <p>Sign in with your company HR or Super Admin account.</p>
         <form onSubmit={submit}>
           <label htmlFor="username">Username</label>
           <input id="username" name="username" autoComplete="username" maxLength={40} required/>
-          <Password name="password" label="Password" creating={creating}/>
-          {creating && <><small>Use at least 8 characters.</small><Password name="confirm" label="Confirm password" creating/></>}
-          <button className="ps-btn" disabled={busy}>{busy?'Please wait…':creating?'Register Super Admin':'Sign in'} <ArrowRight size={17}/></button>
+          <Password name="password" label="Password"/>
+          <button className="ps-btn" disabled={busy}>{busy?'Please wait…':'Sign in'} <ArrowRight size={17}/></button>
         </form>
         {error && <p role="alert">{error}</p>}
         {restored && <p role="status">Connection restored. Please submit again.</p>}
         {location.state?.success && <p role="status">{location.state.success}</p>}
-        <div className="ps-switch">{register?<Link to="/login">Back to sign in</Link>:<>Super Admin? <Link to="/login?register=owner">Register</Link></>}</div>
       </section>
       <Link to="/">← Back to home</Link>
     </div>

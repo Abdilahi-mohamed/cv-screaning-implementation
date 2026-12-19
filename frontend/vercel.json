@@ -1,7 +1,20 @@
 {
   "rewrites": [
+    { "source": "/api/:path*", "destination": "https://cv-screaning-implementation-s10y.onrender.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://cv-screaning-implementation-s10y.onrender.com/uploads/:path*" },
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/register", "destination": "/index.html" },
+    { "source": "/owner/:path*", "destination": "/index.html" },
+    { "source": "/dashboard", "destination": "/index.html" },
+    { "source": "/upload", "destination": "/index.html" },
+    { "source": "/new-job", "destination": "/index.html" },
+    { "source": "/job-requirements", "destination": "/index.html" },
+    { "source": "/cv-upload", "destination": "/index.html" },
     { "source": "/ai-scanning", "destination": "/index.html" },
     { "source": "/rankings", "destination": "/index.html" },
+    { "source": "/results", "destination": "/index.html" },
+    { "source": "/interview-questions", "destination": "/index.html" },
+    { "source": "/settings", "destination": "/index.html" },
     { "source": "/apply/:jobId", "destination": "/index.html" },
     { "source": "/apply/:jobId/form", "destination": "/index.html" }
   ]

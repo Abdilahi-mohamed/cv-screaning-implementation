@@ -18,6 +18,15 @@ const Company = require('./models/Company');
 const User = require('./models/User');
 const { jobScreeningText } = require('./services/requirements');
 
+test('Render needs a remote database and respects the Atlas database name', () => {
+  const config = env => connectDB.databaseConfig({ RENDER: 'true', ...env });
+  assert.throws(() => config({}), /MONGODB_URI/);
+  assert.throws(() => config({ MONGODB_URI: 'mongodb://localhost:27017/cvevolution' }), /localhost/);
+  const uri = 'mongodb+srv://example.invalid/?retryWrites=true';
+  assert.equal(config({ MONGO_URI: uri }).options.dbName, 'cvevolution');
+  assert.equal(config({ MONGODB_URI: 'mongodb+srv://example.invalid/custom' }).options.dbName, undefined);
+});
+
 test('screening keeps separate duties without repeating legacy descriptions', () => {
   assert.equal(jobScreeningText({ description: '<p>Build apps</p>', responsibilities: 'Build apps' }), 'Build apps');
   assert.equal(jobScreeningText({ description: 'Build apps', responsibilities: '<b>Review code</b>' }), 'Build apps\nReview code');
@@ -58,6 +67,11 @@ test('HR login, public application, persistent ranking and shortlist', async t =
 
   assert.equal((await request('/health')).database, 'connected');
   await request('/auth/login', { username: 'tester', password });
+  const account = '/owner/auth/account';
+  const change = (body, session = cookie) => fetch(api + account, {
+    method: 'PUT', headers: { cookie: session, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  assert.equal((await change({})).status, 401);
   const fields = [
     { key: 'candidate_name', label: 'Full name', type: 'text', required: true },
     { key: 'candidate_email', label: 'Email', type: 'email', required: true },
@@ -174,4 +188,23 @@ test('HR login, public application, persistent ranking and shortlist', async t =
   assert.equal(ranking.length, 2);
   assert.notEqual(ranking[0].candidate_name, ranking[1].candidate_name);
   assert.ok(ranking.every(row => row.score === null));
+
+  await User.create({ username: 'admin-one', role: 'owner', password_hash: await hashPassword(password) });
+  const login = { username: 'admin-one', password };
+  await request('/auth/login', login);
+  const otherSession = cookie;
+  await request('/auth/login', login);
+  const updated = { username: 'admin-two', currentPassword: password };
+  assert.equal((await change({...updated, currentPassword:'incorrect'})).status, 403);
+  assert.equal((await change({...updated, username:'tester'})).status, 409);
+  assert.equal((await change({...updated, newPassword:randomUUID()})).status, 400);
+  assert.equal((await change(updated)).status, 200);
+  for (const session of [cookie, otherSession]) {
+    assert.equal((await fetch(api+'/owner/auth/me',{headers:{cookie:session}})).status, 401);
+  }
+  await request('/auth/login', { username: updated.username, password });
+  const newPassword = randomUUID();
+  assert.equal((await change({...updated, newPassword, confirmPassword:newPassword})).status, 200);
+  const signedIn = await request('/auth/login', { username: updated.username, password: newPassword });
+  assert.equal(signedIn.user.role, 'owner');
 });
