@@ -4,7 +4,8 @@ import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const apiTarget = env.VITE_API_URL || env.BACKEND_URL || 'http://localhost:5001';
+  const { PORT } = loadEnv(mode, '../backend', 'PORT');
+  const apiTarget = env.BACKEND_URL || 'http://127.0.0.1:' + (PORT || 5000);
 
   return {
     plugins: [react(), tailwindcss()],
