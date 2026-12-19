@@ -37,3 +37,7 @@
   .iq button.iq-person{min-width:195px;margin:0}
   .iq .iq-sources .sc-row{display:inline-flex;margin-right:14px}
 }
+.iq-generating{display:flex;align-items:center;gap:14px;padding:24px 18px;background:#f3f1ff;border:1px solid #d8d2fa;border-radius:14px;color:#4334a4;font-size:14px;font-weight:600}
+.iq-generating span{width:24px;height:24px;flex:none;border:3px solid #cfc8f5;border-top-color:#5541ca;border-radius:50%;animation:iq-spin .8s linear infinite}
+@keyframes iq-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.iq-generating span{animation:none}}

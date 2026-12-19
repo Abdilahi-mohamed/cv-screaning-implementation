@@ -5,6 +5,22 @@ const documents = ['pdf','doc','docx'];
 const supporting = [...documents, ...Object.keys(images), 'txt','rtf','odt','xls','xlsx','csv','ppt','pptx'];
 const isUploadField = field => ['file','image'].includes(field.type);
 
+const defaultApplicationFields = [
+  { id: 'candidate_name', key: 'candidate_name', label: 'Full name', type: 'text', required: true },
+  { id: 'candidate_email', key: 'candidate_email', label: 'Email address', type: 'email', required: true },
+  { id: 'candidate_phone', key: 'candidate_phone', label: 'Phone number', type: 'tel', required: true },
+  { id: 'candidate_linkedin', key: 'candidate_linkedin', label: 'LinkedIn profile', type: 'url', required: false },
+  { id: 'cv_file', key: 'cv_file', label: 'CV or resume', type: 'file', required: true },
+  { id: 'certificate_file', key: 'certificate_file', label: 'Certificate', type: 'file', required: true },
+  { id: 'kur_file', key: 'kur_file', label: 'KUR image', type: 'file', required: true },
+];
+
+// Legacy jobs used [] to request the standard form. An explicit empty form stays empty.
+function applicationFieldsFor(job) {
+  return job.application_fields_configured || job.application_fields?.length
+    ? job.application_fields : defaultApplicationFields;
+}
+
 function validateApplication(fields, body, files) {
   for (const file of files) {
     const f = fields.find(item=>item.key===file.fieldname);
@@ -40,4 +56,4 @@ function validateApplication(fields, body, files) {
   }
   return '';
 }
-module.exports = { validateApplication, supporting, isUploadField };
+module.exports = { applicationFieldsFor, validateApplication, supporting, isUploadField };

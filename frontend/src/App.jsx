@@ -1,5 +1,5 @@
 import ScreeningResults from './ScreeningResults';
-import InterviewQuestions from './InterviewQuestions';
+import InterviewQuestions, { QuestionLoading } from './InterviewQuestions';
 import CandidateRankings from './CandidateRankings';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -60,13 +60,13 @@ const APP_THEMES = [
   },
 ];
 const defaultApplicationFields = [
-  { id: 'candidate_name', key: 'candidate_name', label: 'Full name', type: 'text', required: true, locked: true },
-  { id: 'candidate_email', key: 'candidate_email', label: 'Email address', type: 'email', required: true, locked: true },
-  { id: 'cv_file', key: 'cv_file', label: 'CV or resume', type: 'file', required: true, locked: true },
-  { id: 'candidate_phone', key: 'candidate_phone', label: 'Phone number', type: 'tel', required: true },
+  { id: 'candidate_name', key: 'candidate_name', label: 'Full name', type: 'text', required: false },
+  { id: 'candidate_email', key: 'candidate_email', label: 'Email address', type: 'email', required: false },
+  { id: 'cv_file', key: 'cv_file', label: 'CV or resume', type: 'file', required: false },
+  { id: 'candidate_phone', key: 'candidate_phone', label: 'Phone number', type: 'tel', required: false },
   { id: 'candidate_linkedin', key: 'candidate_linkedin', label: 'LinkedIn profile', type: 'url', required: false },
-  { id: 'certificate_file', key: 'certificate_file', label: 'Certificate', type: 'file', required: true },
-  { id: 'kur_file', key: 'kur_file', label: 'KUR image', type: 'file', required: true },
+  { id: 'certificate_file', key: 'certificate_file', label: 'Certificate', type: 'file', required: false },
+  { id: 'kur_file', key: 'kur_file', label: 'KUR image', type: 'file', required: false },
 ];
 
 const plainText = (html = '') => new DOMParser().parseFromString(String(html), 'text/html').body.textContent || '';
@@ -894,7 +894,7 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
     setOtherRequirements((job?.other_requirements || []).join(', '));
     setJobStatus(job?.status || 'active');
     setQualifications((job?.required_qualifications || []).join('\n'));
-    setApplicationFields(job?.application_fields?.length ? job.application_fields : defaultApplicationFields);
+    setApplicationFields(job?.application_fields ?? defaultApplicationFields);
     setError('');
     setSuccess('');
     setCopied(false);
@@ -1206,6 +1206,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
   const [sortOrder, setSortOrder] = useState('score');
   const [candidateQuery, setCandidateQuery] = useState('');
   const [showCandidateWorkspace, setShowCandidateWorkspace] = useState(false);
+  const [emailConfigured, setEmailConfigured] = useState(false);
   const [chatThreads, setChatThreads] = useState([]);
   const [activeConversationId, setActiveConversationId] = useState('');
   const [chatMessages, setChatMessages] = useState([]);
@@ -1313,7 +1314,10 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
       try {
         const response = await axios.get(`${API_URL}/jobs/${jobId}/ranking`);
         const currentRanking = Array.isArray(response.data.ranking) ? response.data.ranking : [];
-        if (active) setRanking(currentRanking);
+        if (active) {
+          setRanking(currentRanking);
+          setEmailConfigured(response.data.email_configured === true);
+        }
         if (active && !hasChosenJob && currentRanking.length === 0) {
           const otherJobs = jobs.filter((job) => job.job_id !== jobId);
           const otherRankings = await Promise.all(otherJobs.map(async (job) => {
@@ -1614,7 +1618,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
   const generateCandidateQuestions = async () => {
     if (!activeCandidate?.cv_id || questionGenerationLoading || chatLoading || deletingConversationId) return;
     const candidateId = activeCandidate.cv_id;
-    setQuestionGenerationLoading(true);
+    setQuestionGenerationLoading(activeCandidate.candidate_name);
     setChatLoading(true);
     setQuestionGenerationError('');
     setQuestionGenerationSuccess('');
@@ -1687,7 +1691,9 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
     try {
       await axios.post(`${API_URL}/evaluations/${jobId}/analyze`);
       await axios.post(`${API_URL}/evaluations/${jobId}/match`);
+      setReranking('questions');
       await axios.post(`${API_URL}/evaluations/${jobId}/questions`);
+      setReranking(true);
       const response = await axios.get(`${API_URL}/jobs/${jobId}/ranking`);
       if (!Array.isArray(response.data?.ranking)) {
         throw new Error('The AI ranking response is incomplete. Please try again.');
@@ -1789,7 +1795,8 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
       </div>
 
       {error && <p role="alert" className="rankings-error">{error}</p>}
-      {reranking && <p role="status" className="rankings-notice">AI evaluation is analyzing and ranking candidates…</p>}
+      {reranking==='questions' ? <QuestionLoading name="evaluated applicants"/> :
+        reranking && <p role="status" className="rankings-notice">AI evaluation is analyzing and ranking candidates…</p>}
       {loading && <p role="status" className="rankings-notice">Loading candidate rankings…</p>}
 
       <section className="rankings-stat-grid" aria-label="Candidate screening summary">
@@ -1815,7 +1822,8 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
             <option value="score">Highest score first</option><option value="newest">Newest first</option>
           </select>
         </div>
-        {!loading && <CandidateRankings onResults={candidateId=>navigate('/results',{state:{jobId,candidateId}})} rows={visibleRows} allRows={ranking} selectedId={activeCandidate?.cv_id}
+        {!loading && <CandidateRankings api={API_URL} jobId={jobId} asset={resolveApiAssetUrl} emailConfigured={emailConfigured}
+          onResults={candidateId=>navigate('/results',{state:{jobId,candidateId}})} rows={visibleRows} allRows={ranking} selectedId={activeCandidate?.cv_id}
           onQuestions={candidateId=>navigate('/interview-questions',{state:{jobId,candidateId}})} onSelect={selectCandidate} onOpen={id=>{
             selectCandidate(id);
             setShowCandidateWorkspace(true);
@@ -2052,6 +2060,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
             {(chatLoading || (activeConversationId && loadedChatConversationId !== activeConversationId)) && <p role="status" className="text-sm text-slate-400">Recruitment AI is reviewing the selected job and candidate…</p>}
             <div ref={chatMessagesEndRef} />
           </div>
+          {questionGenerationLoading && <QuestionLoading name={questionGenerationLoading}/>}
           {chatError && chatErrorCandidateId === activeCandidate.cv_id && <p role="alert" className="ranking-chat-error mx-5 mb-3">{chatError}</p>}
           <form onSubmit={sendChatMessage} className="flex gap-3 border-t border-slate-700/70 p-4">
             <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} maxLength={2000} placeholder={activeConversationId ? 'Ask about this candidate’s fit, evidence, or interview…' : 'Start a new chat to message the recruitment AI'} aria-label="Message the recruitment AI" disabled={!activeConversationId} className="ranking-chat-input min-w-0 flex-1" />

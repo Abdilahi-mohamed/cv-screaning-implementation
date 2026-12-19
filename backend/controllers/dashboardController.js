@@ -6,6 +6,7 @@ const Feedback = require('../models/Feedback');
 const InterviewQuestion = require('../models/InterviewQuestion');
 const { getStore } = require('../data/store');
 const { createSignedDocumentUrl } = require('../services/documentService');
+const { emailConfigured } = require('../services/candidateEmail');
 
 const useMemory = () => mongoose.connection.readyState !== 1;
 
@@ -191,7 +192,7 @@ const getRanking = async (req, res) => {
         candidate.score === rankedCandidates[index-1]?.score ? rankedCandidates[index-1].rank : index+1;
     });
 
-    return res.json({ job_id: jobId, ranking: rankedCandidates, scanning: activeScans(jobId) });
+    return res.json({ job_id: jobId, ranking: rankedCandidates, scanning: activeScans(jobId), email_configured: emailConfigured() });
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Unable to fetch ranking.' });
   }

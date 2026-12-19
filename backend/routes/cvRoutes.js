@@ -4,7 +4,9 @@ const { uploadCV, uploadManagerCVs, listFilteredCandidates, getCandidateById, ge
 const { requireCandidateAccess, requireHR, requireJobAccess, requirePermission } = require('../middleware/authMiddleware');
 
 const router = express.Router();
+const { emailCandidate } = require('../services/candidateEmail');
 
+router.post('/:jobId/candidates/:candidateId/email', requireHR, requirePermission('candidates:manage'), requireJobAccess(), emailCandidate);
 router.post('/:jobId/apply', upload.application.any(), uploadCV);
 router.post('/:jobId/upload', requireHR, requirePermission('candidates:manage'), requireJobAccess(), upload.array('cv_files', 20), uploadManagerCVs);
 router.get('/:jobId/candidates', requireHR, requirePermission('candidates:manage'), requireJobAccess(), getCandidatesForJob);

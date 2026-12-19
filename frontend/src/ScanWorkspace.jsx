@@ -185,11 +185,11 @@ export default function ScanWorkspace({demo=false,startResults=false,startQuesti
         <div className="sc-row sc-applicant">
           <div className="sc-actions"><span className="sc-avatar">{initials(row.candidate_name)}</span>
             <select aria-label="Applicant" value={row.cv_id} onChange={e=>replay(e.target.value)}>{rows.map(x=><option key={x.cv_id} value={x.cv_id}>{x.candidate_name}</option>)}</select></div>
-          {row.scan_report && <div className="sc-actions">
+          {row.scan_report && row.scan_report.engine !== 'Manual review' && <div className="sc-actions">
             <button className="sc-primary" onClick={()=>{if(index===4 && !playing)setIndex(0);setPlaying(!playing);}}>{playing?<Pause size={15}/>:<Play size={15}/>}{playing?'Pause':index===4?'Replay':'Play scan'}</button>
             <button onClick={()=>{setPlaying(false);setIndex(4);}}>See score</button></div>}
         </div>
-        {!row.scan_report?<p>Source details are unavailable for this earlier or CV-only application. Its existing score remains in Rankings.</p>:
+        {row.scan_report?.engine === 'Manual review' ? <p>No CV was submitted. Review this application in Candidate Rankings.</p> : !row.scan_report?<p>Source details are unavailable for this earlier or CV-only application. Its existing score remains in Rankings.</p>:
         <><div className="sc-progress"><progress max={5} value={index+1}/><small>{playing?'Scan replay':'Step'} {index+1} / 5</small></div>
           <div className="sc-body">
             <div className="sc-stages">{stages.map(([Icon,label],n)=><button key={label} aria-current={n===index?'step':undefined} onClick={()=>{setIndex(n);setPlaying(false);}}>
