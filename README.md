@@ -6,17 +6,18 @@ A local CV evaluation dashboard for defining job requirements, uploading candida
 
 - Frontend: React + Vite + Tailwind CSS
 - Backend: Node.js + Express
-- Database: MongoDB (with a memory fallback for local dev when Mongo is unavailable)
+- Database: MongoDB (required)
 - AI: OpenRouter chat completions API with criteria-based local scoring and question generation fallback
 
 ## Local development
 
 ### Backend
 
+Start MongoDB and keep your existing `backend/.env` and `backend/uploads`. Only copy
+`backend/.env.example` on first setup. The default database is `cvevolution`.
+
 ```bash
 npm install
-cp backend/.env.example backend/.env
-cd backend
 npm run dev
 ```
 
@@ -30,7 +31,10 @@ npm run dev
 
 Then open http://localhost:5173.
 
-If your local ports are already occupied, the backend will automatically retry on the next free port. The frontend can be pointed at the active backend by setting `VITE_API_URL=http://localhost:<active-port>` in the frontend shell, and the app also falls back to a local `/api` proxy for the default dev setup.
+Vite reads the backend port from `backend/.env` (default 5000). If the port is busy, change `PORT` and restart both servers. Set `BACKEND_URL` to override the proxy target. For a separate API deployment, include `/api` in `VITE_API_URL`.
+
+Check [database connectivity](http://localhost:5173/api/health) for `database: connected`.
+Run `npm test` from the project root with local MongoDB running. The test uses a temporary database and local scoring, then removes its test data.
 
 For OpenRouter-powered evaluation, candidate chat, and interview questions, set `OPENROUTER_API_KEY` in `backend/.env` and restart the backend. Optionally set `OPENROUTER_MODEL` (default: `openai/gpt-4o-mini`). The key stays server-side. Requests use OpenRouter's OpenAI-compatible chat completions API. Candidate chat history is saved by this application against its candidate and job. The Settings page reports whether the backend detected configuration; provider request failures are shown instead of silently switching providers.
 
@@ -44,8 +48,7 @@ docker-compose up -d --build
 
 ## API base
 
-- http://localhost:5003/api
-- The backend retries to the next free port automatically if 5001/5002/5003 are already in use.
+- http://localhost:5173/api through Vite
 
 ## Core routes
 

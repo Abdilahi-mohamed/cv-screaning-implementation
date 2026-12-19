@@ -5,6 +5,7 @@
   "description": "Node.js backend for the CV Screening and Evaluation System",
   "main": "backend/server.js",
   "scripts": {
+    "test": "node --test backend/screening.test.js",
     "start": "node backend/server.js",
     "dev": "nodemon backend/server.js",
     "build": "echo \"Backend build completed successfully\""
@@ -24,6 +25,7 @@
     "word-extractor": "^1.0.4"
   },
   "devDependencies": {
+    "jszip": "^3.10.1",
     "nodemon": "^3.1.10"
   },
   "engines": {

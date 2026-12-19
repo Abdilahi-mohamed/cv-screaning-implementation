@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react';
@@ -33,12 +33,40 @@ function Access({navigate,location,register}) {
   const creating = register;
   const [error,setError] = useState(location.state?.error || '');
   const [busy,setBusy] = useState(false);
+  const [offline,setOffline] = useState(false);
+  const [restored,setRestored] = useState(false);
+  useEffect(() => {
+    if (!offline) return;
+    const controller = new AbortController();
+    let timer;
+    async function checkConnection() {
+      try {
+        const { data } = await axios.get(api+'/health', { signal: controller.signal, timeout: 4000 });
+        if (data.status === 'ok' && !controller.signal.aborted) {
+          setOffline(false);
+          setError('');
+          setRestored(true);
+          return;
+        }
+      } catch (error) {
+        if (error.response?.data?.database === 'disconnected') setError(error.response.data.message);
+      }
+      if (!controller.signal.aborted) timer = setTimeout(checkConnection, 3000);
+    }
+    checkConnection();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [offline]);
   async function submit(e) {
     e.preventDefault();
     if(busy)return;
     const {username,password,confirm} = Object.fromEntries(new FormData(e.currentTarget));
     if(creating && password!==confirm)return setError('Passwords do not match.');
     setBusy(true);
+    setRestored(false);
+    setOffline(false);
     setError('');
     try {
       if(creating) {
@@ -50,7 +78,13 @@ function Access({navigate,location,register}) {
       const from = location.state?.from;
       navigate(typeof from==='string' && /^\/(?!\/|owner|apply|login|register)/.test(from)?from:'/dashboard',{replace:true});
     } catch(e) {
-      setError(e.response?.data?.message || 'Unable to continue. Check your connection and try again.');
+      const unavailable = (axios.isAxiosError(e) && !e.response)
+        || [502, 503, 504].includes(e.response?.status)
+        || (e.response?.status === 500 && !e.response.data?.message);
+      setOffline(unavailable);
+      setError(e.response?.data?.message || (unavailable
+        ? 'Cannot reach the sign-in server. Checking the connection…'
+        : 'Unexpected sign-in response. Please check the API configuration.'));
     } finally {setBusy(false);}
   }
 
@@ -69,6 +103,7 @@ function Access({navigate,location,register}) {
           <button className="ps-btn" disabled={busy}>{busy?'Please wait…':creating?'Register Super Admin':'Sign in'} <ArrowRight size={17}/></button>
         </form>
         {error && <p role="alert">{error}</p>}
+        {restored && <p role="status">Connection restored. Please submit again.</p>}
         {location.state?.success && <p role="status">{location.state.success}</p>}
         <div className="ps-switch">{register?<Link to="/login">Back to sign in</Link>:<>Super Admin? <Link to="/login?register=owner">Register</Link></>}</div>
       </section>

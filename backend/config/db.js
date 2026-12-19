@@ -1,17 +1,8 @@
 const mongoose = require('mongoose');
 
 const connectDB = async () => {
-  const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/cvevolution';
-
-  try {
-    await mongoose.connect(mongoUri, {
-      serverSelectionTimeoutMS: 5000,
-    });
-  } catch (error) {
-    console.error('MongoDB connection failed:', error.message);
-    console.log('Continuing without MongoDB for local fallback mode.');
-    return;
-  }
+  const mongoUri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/cvevolution';
+  await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 });
 
   const conversations = mongoose.connection.collection('recruitmentconversations');
   const existingIndexes = await conversations.indexes().catch((error) => {

@@ -1,5 +1,5 @@
 require('dotenv').config({ path: require('path').join(__dirname, '.env') });
-const net = require('net');
+const mongoose = require('mongoose');
 const express = require('express');
 const cors = require('cors');
 const connectDB = require('./config/db');
@@ -10,7 +10,6 @@ const { openRouterConfigured, openRouterModel } = require('./services/openRouter
 
 const app = express();
 const preferredPort = Number(process.env.PORT) || 5000;
-let actualPort = preferredPort;
 const isLocalOrigin = (origin) => {
   if (!origin) return true;
 
@@ -36,41 +35,6 @@ const allowedOrigins = [
   'http://localhost:5175',
 ].filter(Boolean);
 
-const getAvailablePort = (port) => new Promise((resolve, reject) => {
-  const tester = net.createServer();
-
-  tester.once('error', (error) => {
-    if (error.code === 'EADDRINUSE') {
-      resolve(getAvailablePort(port + 1));
-      return;
-    }
-    reject(error);
-  });
-
-  tester.once('listening', () => {
-    tester.close(() => resolve(port));
-  });
-
-  tester.listen(port, '127.0.0.1');
-});
-
-const listenOnPort = (port) => new Promise((resolve, reject) => {
-  const server = app.listen(port, '0.0.0.0', () => {
-    actualPort = server.address().port;
-    resolve(server);
-  });
-
-  server.on('error', async (error) => {
-    if (error.code === 'EADDRINUSE') {
-      const nextPort = port + 1;
-      console.log(`Port ${port} is busy. Retrying on ${nextPort}...`);
-      resolve(listenOnPort(nextPort));
-      return;
-    }
-    reject(error);
-  });
-});
-
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin || allowedOrigins.includes(origin) || isLocalOrigin(origin)) {
@@ -84,6 +48,17 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
+
+app.use('/api', (req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({
+      status: 'unavailable',
+      database: 'disconnected',
+      message: 'MongoDB is unavailable. Please retry after it reconnects.',
+    });
+  }
+  next();
+});
 
 app.use('/api/documents', require('./routes/documentRoutes'));
 app.use('/api/jobs', require('./routes/jobRoutes'));
@@ -99,7 +74,8 @@ app.get('/api/health', (req, res) => {
   res.json({
     message: 'CV Evolution API is running',
     status: 'ok',
-    port: actualPort,
+    database: 'connected',
+    port: req.socket.localPort,
     integrations: {
       openrouter: {
         configured: openRouterConfigured,
@@ -117,20 +93,20 @@ app.use(errorHandler);
 const startServer = async () => {
   try {
     await connectDB();
-    if (require('mongoose').connection.readyState === 1) {
-      await initializeOwner();
-      startRejectedApplicationRetention();
-    } else if (process.env.OWNER_USERNAME || process.env.OWNER_PASSWORD) {
-      console.error('System owner bootstrap was skipped because the database is unavailable.');
-    }
-    const server = await listenOnPort(preferredPort);
-    const startedPort = server.address().port;
-    actualPort = startedPort;
-    console.log(`Server running on http://localhost:${startedPort}`);
+    await initializeOwner();
+    startRejectedApplicationRetention();
+    const server = app.listen(preferredPort, () => {
+      console.log(`Server running on http://localhost:${preferredPort}`);
+    });
+    server.on('error', (error) => {
+      console.error('Unable to listen on port', preferredPort, error.message);
+      process.exit(1);
+    });
   } catch (error) {
     console.error('Unable to start server:', error.message);
     process.exit(1);
   }
 };
 
-startServer();
+if (require.main === module) startServer();
+module.exports = app;
