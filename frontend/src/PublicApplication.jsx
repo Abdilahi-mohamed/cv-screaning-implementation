@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, MapPin, Clock3, Check, CircleCheck, Copy, CloudUpload, FileText, Paperclip, X, Pencil, Send, Layers } from 'lucide-react';
 import { accepted } from './fileFormats';
+import { jobResponsibilities } from './jobText.js';
 import './PublicApplication.css';
 
 const example = {
@@ -136,6 +137,9 @@ export default function PublicApplication({job=example,defaults=[],startOnForm=f
         <article className="pa-panel">
           {job.image_url && <img className="pa-banner" src={job.image_url} alt=""/>}
           <h2>About the role</h2><div className="pa-desc" dangerouslySetInnerHTML={{__html:sanitize(job.description || job.responsibilities || '')}}/>
+          {job.description && jobResponsibilities(job) && <>
+            <h2>Responsibilities</h2><div className="pa-desc" dangerouslySetInnerHTML={{__html:sanitize(job.responsibilities)}}/>
+          </>}
           {skills.length>0 && <><h3>Required skills</h3><div className="pa-options">{skills.map((s,i)=><span key={i}>{s}</span>)}</div></>}
           {requirements.length>0 && <><h3>Requirements</h3><ul>{requirements.map((r,i)=><li key={i}>{r}</li>)}</ul></>}
         </article>

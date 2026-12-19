@@ -14,6 +14,12 @@ const connectDB = require('./config/db');
 const { hashPassword } = require('./services/authService');
 const Company = require('./models/Company');
 const User = require('./models/User');
+const { jobScreeningText } = require('./services/requirements');
+
+test('screening keeps separate duties without repeating legacy descriptions', () => {
+  assert.equal(jobScreeningText({ description: '<p>Build apps</p>', responsibilities: 'Build apps' }), 'Build apps');
+  assert.equal(jobScreeningText({ description: 'Build apps', responsibilities: '<b>Review code</b>' }), 'Build apps\nReview code');
+});
 
 test('HR login, public application, persistent ranking and shortlist', async t => {
   const server = app.listen(0, '127.0.0.1');
@@ -50,11 +56,25 @@ test('HR login, public application, persistent ranking and shortlist', async t =
 
   assert.equal((await request('/health')).database, 'connected');
   await request('/auth/login', { username: 'tester', password });
-  const { job_id } = await request('/jobs', {
+  const fields = [
+    { key: 'candidate_name', label: 'Full name', type: 'text', required: true },
+    { key: 'candidate_email', label: 'Email', type: 'email', required: true },
+    { key: 'cv_file', label: 'CV', type: 'file', required: true },
+  ];
+  const job = {
     title: 'Mobile developer', description: 'Develop Android apps with Kotlin',
+    responsibilities: '<p>Maintain apps</p>',
     required_skills: ['Kotlin', 'Android'],
-    application_fields: [{ key: 'cv_file', label: 'CV', type: 'file', required: true }],
+    application_fields: fields,
+  };
+  const { job_id } = await request('/jobs', {
+    ...job, application_fields: [...fields, { key: 'certificate_file', label: 'Certificate', type: 'file', required: true }],
   });
+  await request('/jobs/' + job_id, job, 'PUT');
+  const saved = await (await fetch(api + '/jobs/' + job_id)).json();
+  assert.equal(saved.description, job.description);
+  assert.equal(saved.responsibilities, job.responsibilities);
+  assert.deepEqual(saved.application_fields, fields);
   const zip = new JSZip();
   zip.file('word/document.xml', `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
     <w:body><w:p><w:r><w:t>Test Candidate. Android developer with 3 years of Kotlin experience building mobile applications.</w:t></w:r></w:p></w:body>

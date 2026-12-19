@@ -13,6 +13,7 @@ const Job = require('../models/Job');
 const Company = require('../models/Company');
 const SystemSetting = require('../models/SystemSetting');
 const { getStore } = require('../data/store');
+const { jobScreeningText } = require('../services/requirements');
 const { computeJobSimilarity } = require('../services/embeddingService');
 const { extractTextFromFile } = require('../services/cvExtractionService');
 const { evaluateWithOpenRouter } = require('../services/openRouterService');
@@ -30,18 +31,6 @@ const defaultApplicationFields = [
   { id: 'certificate_file', key: 'certificate_file', label: 'Certificate', type: 'file', required: true },
   { id: 'kur_file', key: 'kur_file', label: 'KUR image', type: 'file', required: true },
 ];
-
-const plainText = (value) => String(value || '')
-  .replace(/<br\s*\/?>/gi, '\n')
-  .replace(/<\/(p|div|h[1-6]|li)>/gi, '\n')
-  .replace(/<[^>]*>/g, '')
-  .replace(/&nbsp;/gi, ' ')
-  .replace(/&amp;/gi, '&')
-  .replace(/&lt;/gi, '<')
-  .replace(/&gt;/gi, '>')
-  .replace(/&quot;/gi, '"')
-  .replace(/&#39;/gi, "'")
-  .trim();
 
 const getDocumentFile = (req, file, fieldName) => {
   if (!file) return null;
@@ -129,7 +118,7 @@ const uploadApplication = async (req, res) => {
       return res.status(400).json({ message: 'Could not read text from the uploaded CV. Please upload a text-based PDF or Word document.' });
     }
 
-    const jobDescription = plainText(job.description);
+    const jobDescription = jobScreeningText(job);
     const similarity = computeJobSimilarity(text, jobDescription, requirements);
     const evaluation = await evaluateWithOpenRouter(text, jobDescription, requirements);
     scan.advance(4);
@@ -240,7 +229,7 @@ const uploadManagerCVs = async (req, res) => {
         cv_text: cvText,
         cv_file_name: sanitizeFileName(file.originalname || 'cv'),
         documents: { cv: buildDocumentRecord(file, 'cv') },
-        similarity_score: computeJobSimilarity(cvText, job.responsibilities || plainText(job.description), job.rubric),
+        similarity_score: computeJobSimilarity(cvText, jobScreeningText(job), job.rubric),
         status: 'uploaded',
         uploaded_at: new Date().toISOString(),
       };
