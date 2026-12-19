@@ -58,11 +58,18 @@ Without a connected sender, **Open email app** only prepares a draft. The separa
 
 ## Render and Vercel
 
-Deploy the repository root to Render with `npm start`. Set `MONGODB_URI` to a remote
+Deploy the repository root to Render with build command `npm ci`, start command
+`npm start` and health check path `/api/health`. Set `MONGODB_URI` to a remote
 MongoDB connection string and `FRONTEND_URL` to the exact Vercel production origin
 without a trailing slash. Allow the Render service's outbound IP ranges in Atlas.
 The default database name is `cvevolution` when omitted. A new database needs
 an initial owner or an existing account migration before anyone can sign in.
+Use the Atlas format `mongodb+srv://USER:PASSWORD@HOST/cvevolution` with URL-encoded
+credentials. Keep secrets in Render's environment, including the same
+`GMAIL_ENCRYPTION_KEY` used to store existing sender settings. Set `NODE_ENV=production`.
+New uploads are persisted in MongoDB GridFS (bucket `uploads`). Legacy disk files
+must be copied into this bucket with their original stored filenames before
+moving to an ephemeral host. The health endpoint checks MongoDB with a ping.
 
 Deploy `frontend` to Vercel with `VITE_API_URL` unset. The rewrites in
 `frontend/vercel.json` forward API calls and uploads to Render on the same

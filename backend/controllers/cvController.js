@@ -18,6 +18,7 @@ const { computeJobSimilarity } = require('../services/embeddingService');
 const { extractTextFromFile } = require('../services/cvExtractionService');
 const { evaluateWithOpenRouter } = require('../services/openRouterService');
 const { generateId } = require('../utils/helpers');
+const { storeUploads, removeUpload } = require('../services/uploadStorage');
 const { buildDocumentRecord, sanitizeFileName, documentRoot } = require('../services/documentService');
 
 const useMemory = () => mongoose.connection.readyState !== 1;
@@ -169,7 +170,7 @@ const uploadApplication = async (req, res) => {
       return res.status(201).json({cv_id:record.cv_id,job_id:targetJobId,status:record.status});
     }
 
-    const cv = await CV.create(record);
+    const cv = await storeUploads(files, () => CV.create(record));
     if (evaluationRecord) await Evaluation.create(evaluationRecord);
     return res.status(201).json({cv_id:cv.cv_id,job_id:targetJobId,status:record.status});
   } catch (error) {
@@ -226,7 +227,9 @@ const uploadManagerCVs = async (req, res) => {
     if (useMemory()) {
       getStore().cvs.unshift(...records);
     } else {
-      await CV.insertMany(records);
+      for (const [index, record] of records.entries()) {
+        await storeUploads([files[index]], () => CV.create(record));
+      }
     }
     return res.status(201).json({
       job_id: jobId,
@@ -337,6 +340,7 @@ const deleteCandidate = async (req, res) => {
         continue;
       }
       try {
+        await removeUpload(filename);
         await fs.promises.unlink(filePath);
       } catch (error) {
         if (error.code !== 'ENOENT') cleanupFailed = true;

@@ -10,39 +10,16 @@ const { openRouterConfigured, openRouterModel } = require('./services/openRouter
 
 const app = express();
 const preferredPort = Number(process.env.PORT) || 5000;
-const isLocalOrigin = (origin) => {
-  if (!origin) return true;
-
-  try {
-    const { hostname, port } = new URL(origin);
-    const isLocalHost = ['localhost', '127.0.0.1', '0.0.0.0'].includes(hostname);
-    return isLocalHost && (port === '' || /^\d+$/.test(port));
-  } catch (error) {
-    return false;
-  }
-};
-const allowedOrigins = [
-  process.env.FRONTEND_URL,
-  'http://127.0.0.1:3000',
-  'http://localhost:3000',
-  'http://127.0.0.1:4173',
-  'http://localhost:4173',
-  'http://127.0.0.1:5173',
-  'http://localhost:5173',
-  'http://127.0.0.1:5174',
-  'http://localhost:5174',
-  'http://127.0.0.1:5175',
-  'http://localhost:5175',
-].filter(Boolean);
+const isTrustedOrigin = require('./config/origin');
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin) || isLocalOrigin(origin)) {
+    if (isTrustedOrigin(origin)) {
       callback(null, true);
       return;
     }
 
-    callback(new Error(`Origin ${origin} is not allowed by CORS`));
+    callback(null, false);
   },
   credentials: true,
 }));
@@ -70,7 +47,13 @@ app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/owner', require('./routes/ownerRoutes'));
 app.use('/api/contact', require('./routes/contactRoutes'));
 
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    await mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 3000 });
+  } catch {
+    return res.status(503).json({ status: 'unavailable', database: 'disconnected' });
+  }
   res.json({
     message: 'CV Evolution API is running',
     status: 'ok',
@@ -103,7 +86,8 @@ const startServer = async () => {
       process.exit(1);
     });
   } catch (error) {
-    console.error('Unable to start server:', error.message);
+    console.error('Unable to start server:', error.name, error.code || '',
+      error.message.includes('://') ? 'Check database configuration.' : error.message);
     process.exit(1);
   }
 };

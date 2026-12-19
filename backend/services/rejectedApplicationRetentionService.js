@@ -8,6 +8,7 @@ const Ranking = require('../models/Ranking');
 const RecruitmentConversation = require('../models/RecruitmentConversation');
 const SystemSetting = require('../models/SystemSetting');
 const { documentRoot } = require('./documentService');
+const { removeUpload } = require('./uploadStorage');
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const LOCK_STALE_AFTER_MS = 60 * 60 * 1000;
@@ -47,6 +48,7 @@ const removeStoredFiles = async (filenames) => {
       throw new Error('Rejected application document path is outside the upload directory.');
     }
     try {
+      await removeUpload(filename);
       await fs.promises.unlink(filePath);
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;

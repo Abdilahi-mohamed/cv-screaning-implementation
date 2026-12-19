@@ -1,6 +1,6 @@
 const { applicationFieldsFor } = require('../services/applicationValidation');
 const mongoose = require('mongoose');
-const fs = require('fs');
+const { storeUploads } = require('../services/uploadStorage');
 const path = require('path');
 const crypto = require('crypto');
 const Job = require('../models/Job');
@@ -243,18 +243,9 @@ const updateJobImage = async (req, res) => {
       return res.status(400).json({ message: 'Please upload a JPEG, PNG, WebP, or GIF image.' });
     }
     const fileName = `${crypto.randomUUID()}${extension}`;
-    const uploadDirectory = path.join(__dirname, '..', 'uploads');
-    await fs.promises.mkdir(uploadDirectory, { recursive: true });
-    await fs.promises.writeFile(path.join(uploadDirectory, fileName), req.file.buffer);
-    const imageUrl = `/uploads/${fileName}`;
-
-    if (useMemory()) {
-      job.image_url = imageUrl;
-    } else {
-      job.image_url = imageUrl;
-      await job.save();
-    }
-    return res.json({ job_id: job.job_id, image_url: imageUrl });
+    job.image_url = `/uploads/${fileName}`;
+    await storeUploads([{ filename: fileName, buffer: req.file.buffer }], () => job.save());
+    return res.json({ job_id: job.job_id, image_url: job.image_url });
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Unable to save job image.' });
   }
@@ -273,11 +264,8 @@ const updateBrandLogo = async (req, res) => {
       return res.status(400).json({ message: 'Please upload a JPEG, PNG, WebP, or GIF logo.' });
     }
     const fileName = `${crypto.randomUUID()}${extension}`;
-    const uploadDirectory = path.join(__dirname, '..', 'uploads');
-    await fs.promises.mkdir(uploadDirectory, { recursive: true });
-    await fs.promises.writeFile(path.join(uploadDirectory, fileName), req.file.buffer);
     job.brand_logo_url = `/uploads/${fileName}`;
-    if (!useMemory()) await job.save();
+    await storeUploads([{ filename: fileName, buffer: req.file.buffer }], () => job.save());
     return res.json({ job_id: job.job_id, brand_logo_url: job.brand_logo_url });
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Unable to save company logo.' });

@@ -10,6 +10,11 @@ function databaseConfig(env) {
   if (!/^mongodb(\+srv)?:\/\//i.test(mongoUri)) {
     throw new Error('MONGODB_URI must start with mongodb:// or mongodb+srv://.');
   }
+  try {
+    new mongoose.mongo.MongoClient(mongoUri);
+  } catch {
+    throw new Error('Invalid MONGODB_URI. Check the host, credentials, @ separator and URL encoding.');
+  }
   const [hosts, database] = mongoUri.split('://')[1].split('?')[0].split('/');
   if (hosted && /(^|,)(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(,|$)/i.test(hosts.split('@').pop())) {
     throw new Error('MONGODB_URI points to localhost. Use the remote MongoDB connection string on the deployed backend.');

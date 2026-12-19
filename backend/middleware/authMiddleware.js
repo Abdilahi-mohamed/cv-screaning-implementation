@@ -8,16 +8,7 @@ const { hashSessionToken } = require('../services/authService');
 const { getStore } = require('../data/store');
 
 const unavailable = (res) => res.status(503).json({ message: 'Authentication requires the configured database. Please try again when the database is available.' });
-const isTrustedOrigin = (origin) => {
-  if (!origin) return true;
-  if (origin === process.env.FRONTEND_URL) return true;
-  try {
-    const { hostname, port } = new URL(origin);
-    return ['localhost', '127.0.0.1', '0.0.0.0'].includes(hostname) && (port === '' || /^\d+$/.test(port));
-  } catch {
-    return false;
-  }
-};
+const isTrustedOrigin = require('../config/origin');
 
 const requireTrustedOrigin = (req, res, next) => {
   if (!isTrustedOrigin(req.get('origin'))) {

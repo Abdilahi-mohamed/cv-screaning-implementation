@@ -21,10 +21,22 @@ const { jobScreeningText } = require('./services/requirements');
 test('Render needs a remote database and respects the Atlas database name', () => {
   const config = env => connectDB.databaseConfig({ RENDER: 'true', ...env });
   assert.throws(() => config({}), /MONGODB_URI/);
+  assert.throws(() => config({ MONGODB_URI: 'mongodb+srv://user:passwordcluster.example.net/' }), /separator/);
   assert.throws(() => config({ MONGODB_URI: 'mongodb://localhost:27017/cvevolution' }), /localhost/);
   const uri = 'mongodb+srv://example.invalid/?retryWrites=true';
   assert.equal(config({ MONGO_URI: uri }).options.dbName, 'cvevolution');
   assert.equal(config({ MONGODB_URI: 'mongodb+srv://example.invalid/custom' }).options.dbName, undefined);
+});
+
+test('Render accepts the production Vercel origin and rejects lookalikes', t => {
+  const trusted = require('./config/origin');
+  const original = process.env;
+  t.after(() => { process.env = original; });
+  process.env = { ...original, FRONTEND_URL: 'https://example.org/', RENDER: 'true',
+    RENDER_EXTERNAL_HOSTNAME: 'cv-screaning-implementation-s10y.onrender.com' };
+  assert.ok(trusted('https://example.org'));
+  assert.ok(trusted('https://cv-screaning-implementation.vercel.app'));
+  assert.ok(!trusted('https://cv-screaning-implementation.vercel.app.example.org'));
 });
 
 test('screening keeps separate duties without repeating legacy descriptions', () => {
@@ -56,7 +68,7 @@ test('HR login, public application, persistent ranking and shortlist', async t =
     const form = data instanceof FormData;
     const response = await fetch(api + path, {
       method,
-      headers: form ? {} : { cookie, 'Content-Type': 'application/json' },
+      headers: form ? { cookie } : { cookie, 'Content-Type': 'application/json' },
       body: form ? data : JSON.stringify(data),
     });
     const result = await response.json();
@@ -98,9 +110,16 @@ test('HR login, public application, persistent ranking and shortlist', async t =
   const form = new FormData();
   form.set('candidate_name', 'Test Candidate');
   form.set('candidate_email', 'test@example.org');
-  form.set('cv_file', new Blob([await zip.generateAsync({ type: 'nodebuffer' })]), 'test.docx');
+  const docBytes = await zip.generateAsync({ type: 'nodebuffer' });
+  form.set('cv_file', new Blob([docBytes]), 'test.docx');
   const { cv_id } = await request('/cvs/' + job_id + '/apply', form);
   try {
+    const storedCV = await require('./models/CV').findOne({ cv_id });
+    const url = api + '/documents/' + storedCV.documents.cv.filename;
+    assert.equal((await fetch(url)).status, 401);
+    const download = await fetch(url, { headers: { cookie } });
+    assert.equal(download.status, 200);
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), docBytes);
     const job = '/jobs/' + job_id;
     const { ranking } = await request(job + '/ranking');
     assert.equal(ranking[0].cv_id, cv_id);
@@ -159,6 +178,14 @@ test('HR login, public application, persistent ranking and shortlist', async t =
     await request('/cvs/' + job_id + '/candidates/' + cv_id, undefined, 'DELETE');
   }
 
+  assert.equal(await mongoose.connection.db.collection('uploads.files').countDocuments(), 0);
+  const image = new FormData();
+  const bytes = Buffer.from('89504e470d0a1a0a', 'hex');
+  image.set('image', new Blob([bytes], { type: 'image/png' }), 'logo.png');
+  const { brand_logo_url } = await request('/jobs/' + job_id + '/logo', image);
+  const logo = await fetch(new URL(brand_logo_url, api));
+  assert.equal(logo.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await logo.arrayBuffer()), bytes);
   const apply = '/cvs/' + job_id + '/apply';
   const submit = (data) => fetch(api + apply, { method: 'POST', body: data });
   const missing = new FormData();

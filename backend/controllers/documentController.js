@@ -1,10 +1,18 @@
 const mongoose = require('mongoose');
-const fs = require('fs');
+const { sendUpload } = require('../services/uploadStorage');
 const path = require('path');
 const CV = require('../models/CV');
 const Job = require('../models/Job');
 const { documentRoot } = require('../services/documentService');
-const { getStore } = require('../data/store');
+
+const documentFilter = filename => ({
+  $or: [
+    { 'documents.cv.filename': filename },
+    { 'documents.certificate.filename': filename },
+    { 'documents.kur.filename': filename },
+    { 'application_documents.document.filename': filename },
+  ],
+});
 
 const filenameMatches = (filename, candidate) => (
   candidate?.documents?.cv?.filename === filename
@@ -23,12 +31,7 @@ const serveCandidateDocument = async (req, res, next) => {
     if (!jobIds.length) return res.status(404).json({ message: 'Document not found.' });
     const candidate = await CV.findOne({
       job_id: { $in: jobIds },
-      $or: [
-        { 'documents.cv.filename': fileName },
-        { 'documents.certificate.filename': fileName },
-        { 'documents.kur.filename': fileName },
-        { 'application_documents.document.filename': fileName },
-      ],
+      ...documentFilter(fileName),
     }).lean();
     if (!candidate || !filenameMatches(fileName, candidate)) {
       return res.status(404).json({ message: 'Document not found in this company workspace.' });
@@ -38,10 +41,9 @@ const serveCandidateDocument = async (req, res, next) => {
     if (path.dirname(targetPath) !== path.resolve(documentRoot)) {
       return res.status(404).json({ message: 'Document not found.' });
     }
-    await fs.promises.access(targetPath, fs.constants.R_OK);
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    return res.sendFile(targetPath);
+    return await sendUpload(res, fileName, targetPath);
   } catch (error) {
     if (error.code === 'ENOENT') return res.status(404).json({ message: 'Document not found.' });
     return next(error);
@@ -54,17 +56,18 @@ const serveJobImage = async (req, res, next) => {
     if (!/^[a-zA-Z0-9._-]+$/.test(fileName) || fileName === '.' || fileName === '..' || path.basename(fileName) !== fileName) {
       return res.status(404).json({ message: 'Image not found.' });
     }
+    if (mongoose.connection.readyState !== 1) return res.sendStatus(503);
+    if (!/\.(jpe?g|png|webp|gif)$/i.test(fileName)) return res.sendStatus(404);
     const imageUrl = `/uploads/${fileName}`;
-    const job = mongoose.connection.readyState !== 1
-      ? getStore().jobs.find((item) => item.image_url === imageUrl || item.brand_logo_url === imageUrl)
-      : await Job.findOne({ $or: [{ image_url: imageUrl }, { brand_logo_url: imageUrl }] }).select('job_id company_id');
-    if (!job) return res.status(404).json({ message: 'Image not found.' });
+    const job = await Job.exists({ $or: [{ image_url: imageUrl }, { brand_logo_url: imageUrl }] });
+    if (!job || await CV.exists(documentFilter(fileName))) {
+      return res.status(404).json({ message: 'Image not found.' });
+    }
     const targetPath = path.resolve(documentRoot, fileName);
     if (path.dirname(targetPath) !== path.resolve(documentRoot)) return res.status(404).json({ message: 'Image not found.' });
-    await fs.promises.access(targetPath, fs.constants.R_OK);
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    return res.sendFile(targetPath);
+    return await sendUpload(res, fileName, targetPath);
   } catch (error) {
     if (error.code === 'ENOENT') return res.status(404).json({ message: 'Image not found.' });
     return next(error);
