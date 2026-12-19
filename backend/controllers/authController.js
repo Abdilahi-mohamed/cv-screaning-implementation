@@ -296,73 +296,52 @@ const registerCompany = async (req, res, next) => {
   }
 };
 
-const registerOwner = async (req, res, next) => {
+const updateOwnerAccount = async (req, res, next) => {
+  const { username, currentPassword, newPassword = '', confirmPassword = '' } = req.body || {};
+  const loginName = typeof username === 'string' ? username.trim().toLowerCase() : '';
+  if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(loginName)) {
+    return res.status(400).json({ message: 'Use 3–40 letters, numbers, dots, underscores or hyphens. Start with a letter or number.' });
+  }
+  if (typeof currentPassword !== 'string' || !currentPassword || currentPassword.length > 256) {
+    return res.status(400).json({ message: 'Enter your current password.' });
+  }
+  if (typeof newPassword !== 'string' || newPassword !== confirmPassword ||
+      (newPassword && (newPassword.length < 8 || newPassword.length > 256 || !newPassword.trim()))) {
+    return res.status(400).json({ message: 'New passwords must match and contain 8–256 characters.' });
+  }
   try {
-    if (mongoose.connection.readyState !== 1) {
-      return res.status(503).json({ message: 'Super Admin registration requires the configured database.' });
+    const owner = await User.findOne({ _id: req.user._id, role: 'owner', active: true }).select('+password_hash');
+    if (!owner || !await verifyPassword(currentPassword, owner.password_hash)) {
+      return res.status(403).json({ message: 'The current password is incorrect.' });
     }
-
-    const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
-    const password = req.body?.password;
-    if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) {
-      return res.status(400).json({ message: 'Username must be 3–40 characters using letters, numbers, dots, underscores, or hyphens.' });
+    if (newPassword === currentPassword || (!newPassword && loginName === owner.username)) {
+      return res.status(400).json({ message: 'Choose a different username or new password.' });
     }
-    if (typeof password !== 'string' || password.length < 8 || password.length > 256) {
-      return res.status(400).json({ message: 'Password must be between 8 and 256 characters.' });
-    }
-
-    if (password !== req.body.confirm) return res.status(400).json({message:'Passwords do not match.'});
-    if (req.user && req.user.role !== 'owner') return res.status(403).json({message:'HR accounts cannot register administrators.'});
-    if (!await User.exists({role:'owner',active:true})) {
-      return res.status(409).json({message:'The first owner must be configured on the server.'});
-    }
-    const approved = req.user?.role === 'owner';
-    await User.create({
-      username, name: username, role:'owner', active:approved, pending_owner:!approved,
-      password_hash:await hashPassword(password), permissions:['system:manage'],
-    });
-    return res.status(approved?201:202).json({message:approved?
-      'Super Admin created. Sign in with the new account.':
-      'Registration saved. Sign in after a Super Admin approves your request.'});
+    const changes = { username: loginName };
+    if (owner.name === owner.username) changes.name = loginName;
+    if (newPassword) changes.password_hash = await hashPassword(newPassword);
+    const result = await User.updateOne(
+      { _id: owner._id, username: owner.username, password_hash: owner.password_hash, active: true },
+      { $set: changes }, { runValidators: true },
+    );
+    if (!result.modifiedCount) return res.status(409).json({ message: 'Account changed. Please sign in again.' });
+    await Session.deleteMany({ user_id: owner._id });
+    clearSessionCookie(res, 'owner');
+    return res.json({ message: 'Account updated. Sign in again with your updated credentials.' });
   } catch (error) {
-    if (error.code === 11000) {
-      return res.status(409).json({ message: 'That username is already assigned to another account.' });
-    }
+    if (error.code === 11000) return res.status(409).json({ message: 'This username is already in use.' });
     return next(error);
   }
 };
 
-const pendingOwners = async (req,res,next) => {
-  try {
-    const requests = await User.find({role:'owner',active:false,pending_owner:true}).select('username created_at').sort({created_at:-1});
-    res.json({requests});
-  } catch(error) { next(error); }
-};
-
-const reviewOwner = async (req,res,next) => {
-  try {
-    const decision = req.body?.decision;
-    if (!['approve','decline'].includes(decision) || !mongoose.isObjectIdOrHexString(req.params.id)) {
-      return res.status(400).json({message:'Invalid review request.'});
-    }
-    const result = await User.updateOne(
-      {_id:req.params.id,role:'owner',pending_owner:true,active:false},
-      {$set:{pending_owner:false,active:decision==='approve'}}
-    );
-    if(!result.modifiedCount)return res.status(409).json({message:'This request is no longer pending.'});
-    res.json({decision});
-  } catch(error) { next(error); }
-};
-
 module.exports = {
-  pendingOwners, reviewOwner,
+  updateOwnerAccount,
   currentOwner: currentUser('owner'),
   currentHR: currentUser('hr'),
   loginAny: login(),
   logoutHR: logout('hr'),
   logoutOwner: logout('owner'),
   registerCompany,
-  registerOwner,
   ownerSetupStatus,
   setupOwner,
 };

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import {
   Activity,
   BriefcaseBusiness,
@@ -10,6 +10,7 @@ import {
   CircleAlert,
   CircleCheck,
   LayoutDashboard,
+  KeyRound,
   LogOut,
   Pause,
   Plus,
@@ -209,6 +210,7 @@ function OwnerWorkspace({ user, onLogout }) {
     { id: 'users', label: 'HR users', detail: 'Access & permissions', icon: Users },
     { id: 'activity', label: 'Activity', detail: 'Latest account use', icon: Activity },
     { id: 'settings', label: 'System settings', detail: 'Platform configuration', icon: SlidersHorizontal },
+    { id: 'account', label: 'My account', detail: 'Username & password', icon: KeyRound },
   ];
   const titles = {
     dashboard: ['System overview', 'Company workspaces and recruiting activity across the platform.'],
@@ -216,6 +218,7 @@ function OwnerWorkspace({ user, onLogout }) {
     users: ['HR users & permissions', 'Manage company credentials, account access, and role permissions.'],
     activity: ['Recent activity', 'Review the latest recorded HR account activity across company workspaces.'],
     settings: ['System settings', 'Defaults that apply across every company workspace.'],
+    account: ['My account', 'Change your Super Admin username or password.'],
   };
 
   return (
@@ -258,7 +261,7 @@ function OwnerWorkspace({ user, onLogout }) {
           {notice && <div className="owner-alert owner-alert-success" role="status"><Check size={17} />{notice}<button type="button" aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={16} /></button></div>}
           {loading ? <div className="owner-empty" role="status">Loading system data…</div> : (
             <>
-              {section === 'dashboard' && <OwnerRequests/>}
+              {section === 'account' && <OwnerAccount username={user.username}/>}
               {section === 'dashboard' && <DashboardOverview stats={stats} companies={activeCompanies} onViewCompanies={() => setSection('companies')} onEditCompany={setModalCompany} />}
               {section === 'companies' && (
                 <CompanyList companies={visibleCompanies} query={query} onQuery={setQuery} statusFilter={companyStatusFilter} onStatusFilter={setCompanyStatusFilter} onEdit={setModalCompany} onToggle={updateCompanyStatus} onDelete={setPendingDeleteCompany} />
@@ -648,38 +651,39 @@ function HrAccessBadge({ active }) {
   return <span className={`owner-hr-access ${active ? 'is-active' : 'is-disabled'}`}><Icon size={13} aria-hidden="true" />{active ? 'Active' : 'Disabled'}</span>;
 }
 
-export default OwnerDashboard;
-
-function OwnerRequests() {
-  const [items,setItems] = useState([]);
-  const [error,setError] = useState('');
-  const [saving,setSaving] = useState(false);
-  const url = API_URL+'/owner/requests';
-  useEffect(()=>{
-    const controller = new AbortController();
-    axios.get(url,{signal:controller.signal}).then(({data})=>setItems(data.requests||[]))
-      .catch(()=>{if(!controller.signal.aborted)setError('Could not load administrator requests.');});
-    return ()=>controller.abort();
-  },[url]);
-  async function decide(item,decision) {
-    if(!window.confirm(decision==='approve'?'Grant full Super Admin access to '+item.username+'?':'Decline '+item.username+'?'))return;
-    setSaving(true);
+function OwnerAccount({username}) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save(event) {
+    event.preventDefault();
+    if (busy) return;
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    if (fields.newPassword !== fields.confirmPassword) return setError('New passwords do not match.');
+    setBusy(true);
     setError('');
     try {
-      await axios.post(url+'/'+item._id,{decision});
-      setItems(prev=>prev.filter(r=>r._id!==item._id));
-    } catch(e){setError(e.response?.data?.message || 'Could not save decision.');}
-    finally{setSaving(false);}
+      const {data} = await axios.put(API_URL+'/owner/auth/account', fields, {withCredentials:true});
+      navigate('/login', {replace:true, state:{success:data.message}});
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update your account. Please try again.');
+      setBusy(false);
+    }
   }
-  if(!items.length && !error)return null;
-  return <section className="mb-5 rounded-xl border border-slate-200 bg-white p-5 text-slate-800">
-    <h2 className="font-bold">Super Admin requests</h2>
-    <p className="text-sm">Verify the person independently before granting full system access.</p>
-    {error && <p role="alert">{error}</p>}
-    {items.map(item=><div key={item._id} className="mt-3 flex flex-wrap items-center gap-3">
-      <strong className="mr-auto break-all">{item.username}</strong>
-      <button disabled={saving} className="text-red-700" onClick={()=>decide(item,'decline')}>Decline</button>
-      <button disabled={saving} className="rounded-lg bg-indigo-700 px-4 py-2 text-white" onClick={()=>decide(item,'approve')}>Approve</button>
-    </div>)}
-  </section>;
+  return <form className="owner-panel owner-account" onSubmit={save} aria-busy={busy}>
+    <h2><KeyRound size={19}/> Sign-in details</h2>
+    <label>Username<input name="username" autoComplete="username" defaultValue={username} required minLength={3} maxLength={40}/></label>
+    <label>Current password<input name="currentPassword" type="password" autoComplete="current-password" required maxLength={256}/></label>
+    <fieldset>
+      <legend>Change password (optional)</legend>
+      <p>Use at least 8 characters. Leave both fields blank to keep your password.</p>
+      <label>New password<input type="password" name="newPassword" autoComplete="new-password" minLength={8} maxLength={256}/></label>
+      <label>Confirm new password<input type="password" name="confirmPassword" autoComplete="new-password" maxLength={256}/></label>
+    </fieldset>
+    {error && <div className="owner-alert owner-alert-error" role="alert">{error}</div>}
+    <p>Saving signs you out on all devices, including this one.</p>
+    <button className="owner-primary-button" disabled={busy}>{busy?'Saving…':'Save changes and sign out'}</button>
+  </form>;
 }
+
+export default OwnerDashboard;

@@ -56,6 +56,20 @@ Under **Candidate Rankings → Profile**, check the sender and recipient before 
 Without a connected sender, **Open email app** only prepares a draft. The separate
 `SMTP_*` settings are for the public contact form.
 
+## Render and Vercel
+
+Deploy the repository root to Render with `npm start`. Set `MONGODB_URI` to a remote
+MongoDB connection string and `FRONTEND_URL` to the exact Vercel production origin
+without a trailing slash. Allow the Render service's outbound IP ranges in Atlas.
+The default database name is `cvevolution` when omitted. A new database needs
+an initial owner or an existing account migration before anyone can sign in.
+
+Deploy `frontend` to Vercel with `VITE_API_URL` unset. The rewrites in
+`frontend/vercel.json` forward API calls and uploads to Render on the same
+browser origin. Update both destinations if the backend hostname changes.
+Verify that `/login` serves the application and `/api/health` returns JSON
+with `database: connected` on the frontend domain.
+
 ## Production-like setup
 
 ```bash
@@ -101,7 +115,7 @@ Company administration and authentication require a reachable MongoDB database; 
 2. Set `MONGODB_URI` to the database connection string. Optionally configure `OWNER_USERNAME` and an `OWNER_PASSWORD` of at least 6 characters to create the initial Super Admin account on startup.
 3. Configure `OWNER_USERNAME` and `OWNER_PASSWORD` to create the initial Super Admin account. The login page is sign-in only; if credentials are not configured, create the initial owner through the protected deployment/bootstrap process before signing in.
 4. Open `/login` and sign in with either the owner credentials or a company HR username/password. Owners are routed to `/owner`; HR users are routed to their own company dashboard.
-5. Company HR accounts are created from the **HR users** section of the owner dashboard, with each HR account assigned to its own company workspace. Additional Super Admin accounts can only be created through the authenticated owner registration endpoint.
+5. Company HR accounts are created from the **HR users** section of the owner dashboard, with each HR account assigned to its own company workspace. Super Admins can change their own username and password under **My account**. Saving signs them out on all devices.
 
 For `docker-compose`, set `MONGODB_URI=mongodb://mongodb:27017/cvevolution` in `backend/.env` so the backend uses the Compose MongoDB service rather than its own container's localhost.
 
