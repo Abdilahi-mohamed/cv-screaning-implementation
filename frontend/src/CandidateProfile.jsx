@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { FileText, Mail, Send } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 
-function EmailForm({row, api, jobId, emailConfigured, demo}) {
+function EmailForm({row, api, jobId, sender, demo}) {
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState('');
   const [error,setError] = useState('');
@@ -21,14 +22,14 @@ function EmailForm({row, api, jobId, emailConfigured, demo}) {
     setError('');
     if (!subject || !message) return setError('Enter both a subject and a message.');
     if (demo) return setNotice('Preview only. No email was sent.');
-    if (!emailConfigured) {
+    if (!sender) {
       const recipient = encodeURIComponent(email).replace('%40','@');
       window.location.href = 'mailto:'+recipient+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(message);
       return setNotice('Finish sending in your email app. If it did not open, copy the text into your email app.');
     }
     setBusy(true);
     try {
-      const {data:result} = await axios.post(api+'/cvs/'+encodeURIComponent(jobId)+'/candidates/'+encodeURIComponent(row.cv_id)+'/email',{subject,message});
+      const {data:result} = await axios.post(api+'/cvs/'+encodeURIComponent(jobId)+'/candidates/'+encodeURIComponent(row.cv_id)+'/email',{subject,message,sender});
       form.reset();
       setNotice(result.message);
     } catch (err) {
@@ -36,6 +37,7 @@ function EmailForm({row, api, jobId, emailConfigured, demo}) {
     } finally { setBusy(false); }
   }
   return <form className="cr-email" onSubmit={send} aria-busy={busy} onChange={()=>{setNotice('');setError('');}}>
+    {!demo && <div><small>From</small> {sender ? <strong>{sender}</strong> : <Link to="/settings#gmail">Connect company Gmail</Link>}</div>}
     <div><small>To</small> <strong>{email}</strong></div>
     <label>Subject<input name="subject" required disabled={busy} maxLength={180} placeholder="Interview invitation" /></label>
     <label>Message<textarea name="message" required disabled={busy} maxLength={10000} rows={4}
@@ -43,8 +45,8 @@ function EmailForm({row, api, jobId, emailConfigured, demo}) {
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <div className="cr-line">
-      {demo ? <small>Preview only. No email will be sent.</small> : !emailConfigured && <small>SMTP is off. Send from your email app.</small>}
-      <button type="submit" disabled={busy}><Send size={15}/>{busy?'Sending…':demo?'Test message':emailConfigured?'Send email':'Open email app'}</button>
+      {demo ? <small>Preview only. No email will be sent.</small> : !sender && <small>No Gmail connected. Send from your email app.</small>}
+      <button type="submit" disabled={busy}><Send size={15}/>{busy?'Sending…':demo?'Test message':sender?'Send email':'Open email app'}</button>
     </div>
   </form>;
 }

@@ -1,6 +1,7 @@
 import ScreeningResults from './ScreeningResults';
 import InterviewQuestions, { QuestionLoading } from './InterviewQuestions';
 import CandidateRankings from './CandidateRankings';
+import GmailSettings from './GmailSettings';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
@@ -379,7 +380,7 @@ function AppShell({ theme, setTheme, user, onLogout }) {
               <Route path="/rankings" element={<RankingsPage jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} saveFeedback={saveFeedback} />} />
               <Route path="/results" element={<ScreeningResults key={selectedJobId} api={API_URL} asset={resolveApiAssetUrl} jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} saveFeedback={saveFeedback} />} />
               <Route path="/interview-questions" element={<InterviewQuestions api={API_URL} key={selectedJobId} jobs={jobs} selectedJobId={selectedJobId} setSelectedJobId={setSelectedJobId} />} />
-              <Route path="/settings" element={<SettingsPage selectedJob={selectedJob} theme={theme} setTheme={setTheme} />} />
+              <Route path="/settings" element={<SettingsPage user={user} selectedJob={selectedJob} theme={theme} setTheme={setTheme} />} />
             </Routes>
           </main>
         </div>
@@ -1206,7 +1207,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
   const [sortOrder, setSortOrder] = useState('score');
   const [candidateQuery, setCandidateQuery] = useState('');
   const [showCandidateWorkspace, setShowCandidateWorkspace] = useState(false);
-  const [emailConfigured, setEmailConfigured] = useState(false);
+  const [sender, setSender] = useState('');
   const [chatThreads, setChatThreads] = useState([]);
   const [activeConversationId, setActiveConversationId] = useState('');
   const [chatMessages, setChatMessages] = useState([]);
@@ -1316,7 +1317,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
         const currentRanking = Array.isArray(response.data.ranking) ? response.data.ranking : [];
         if (active) {
           setRanking(currentRanking);
-          setEmailConfigured(response.data.email_configured === true);
+          setSender(response.data.email_sender || '');
         }
         if (active && !hasChosenJob && currentRanking.length === 0) {
           const otherJobs = jobs.filter((job) => job.job_id !== jobId);
@@ -1822,7 +1823,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
             <option value="score">Highest score first</option><option value="newest">Newest first</option>
           </select>
         </div>
-        {!loading && <CandidateRankings api={API_URL} jobId={jobId} asset={resolveApiAssetUrl} emailConfigured={emailConfigured}
+        {!loading && <CandidateRankings api={API_URL} jobId={jobId} asset={resolveApiAssetUrl} sender={sender}
           onResults={candidateId=>navigate('/results',{state:{jobId,candidateId}})} rows={visibleRows} allRows={ranking} selectedId={activeCandidate?.cv_id}
           onQuestions={candidateId=>navigate('/interview-questions',{state:{jobId,candidateId}})} onSelect={selectCandidate} onOpen={id=>{
             selectCandidate(id);
@@ -2116,7 +2117,7 @@ function RankingsPage({ jobs, selectedJobId, saveFeedback, setSelectedJobId }) {
   );
 }
 
-function SettingsPage({ selectedJob, theme, setTheme }) {
+function SettingsPage({ user, selectedJob, theme, setTheme }) {
   const [aiConfiguration, setAiConfiguration] = useState(null);
   const [aiConfigurationError, setAiConfigurationError] = useState('');
   const [exportError, setExportError] = useState('');
@@ -2166,9 +2167,10 @@ function SettingsPage({ selectedJob, theme, setTheme }) {
       <header className="settings-page-heading">
         <p className="settings-eyebrow">Workspace preferences</p>
         <h1>Settings</h1>
-        <p>Choose how the workspace looks, check the AI connection and export your data.</p>
+        <p>Manage your company email, workspace appearance, AI connection and exports.</p>
       </header>
 
+      {user.permissions?.includes('settings:manage') && <GmailSettings api={API_URL} company={user.company_name}/>}
       <section className="settings-card" aria-labelledby="settings-appearance-title">
         <div className="settings-card-heading">
           <div>

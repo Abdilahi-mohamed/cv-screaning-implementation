@@ -92,7 +92,7 @@ function Compare({row,others}) {
   </div>;
 }
 
-export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect,onOpen,onQuestions,onResults,demo=false,api,jobId,asset=url=>url,emailConfigured}) {
+export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect,onOpen,onQuestions,onResults,demo=false,api,jobId,asset=url=>url,sender}) {
   const [tab,setTab]=useState('Profile');
   const [query,setQuery]=useState('');
   const visible=demo?rows.filter(x=>[x.candidate_name,...x.matched_requirements].join(' ').toLowerCase().includes(query.toLowerCase().trim())):rows;
@@ -129,7 +129,7 @@ export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect
           </button>)}</div>}
         {!scored(row) && <p className="cr-note">{row.scan_report?.engine==='Manual review' ? 'No CV was submitted. Review this application manually.' : 'No score yet. Run the evaluation to include this applicant in the ranking.'}</p>}
         <div hidden={scored(row) && section!=='Profile'}>
-          <CandidateProfile key={row.cv_id} {...{row,asset,demo,api,jobId,emailConfigured}}/>
+          <CandidateProfile key={row.cv_id} {...{row,asset,demo,api,jobId,sender}}/>
         </div>
         {scored(row) && section!=='Profile' && (section==='Score'?<Explanation row={row}/>:section==='Evidence'?<Evidence row={row}/>:<Compare row={row} others={others}/>)}
         <div className="cr-line cr-end">{scored(row) && <button type="button" onClick={()=>onResults(row.cv_id)}>Screening results</button>}{scored(row) && <button className="cr-open" type="button" onClick={()=>onQuestions(row.cv_id)}>Interview questions <ArrowRight size={15}/></button>}
