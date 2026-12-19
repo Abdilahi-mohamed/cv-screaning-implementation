@@ -9,7 +9,7 @@ const { evaluateWithOpenRouter, generateInterviewQuestions } = require('../servi
 const { generateId } = require('../utils/helpers');
 
 const useMemory = () => mongoose.connection.readyState !== 1;
-const {getRequirements, analyzeRequirements} = require('../services/requirements');
+const {jobScreeningText, getRequirements, analyzeRequirements} = require('../services/requirements');
 const {screeningText} = require('../services/applicationScan');
 const loadJob = async (jobId) => (
   useMemory()
@@ -48,7 +48,7 @@ const analyzeJobCVs = async (req, res) => {
     const requirements = getRequirements(job);
     const analyzed = [];
     for (const cv of cvs) {
-      const evaluation = await evaluateWithOpenRouter(screeningText(cv), job.responsibilities || job.description, requirements);
+      const evaluation = await evaluateWithOpenRouter(screeningText(cv), jobScreeningText(job), requirements);
       const record = {
         ...analyzeRequirements(screeningText(cv),requirements),
         evaluation_id: generateId('eval'),
@@ -128,7 +128,7 @@ const generateJobQuestions = async (req, res) => {
     for (const evaluation of evaluations) {
       const candidate = cvs.find((cv) => cv.cv_id === evaluation.cv_id);
       if (!candidate) continue;
-      const questions = await generateInterviewQuestions(screeningText(candidate), job.responsibilities || job.description, requirements, candidate.candidate_name);
+      const questions = await generateInterviewQuestions(screeningText(candidate), jobScreeningText(job), requirements, candidate.candidate_name);
       const questionRecord = {
         question_id: generateId('questions'),
         candidate_id: candidate.cv_id,
@@ -190,7 +190,7 @@ const generateCandidateQuestions = async (req, res) => {
 
     const questions = await generateInterviewQuestions(
       screeningText(candidate),
-      job.responsibilities || job.description,
+      jobScreeningText(job),
       getRequirements(job),
       candidate.candidate_name,
     );
@@ -278,7 +278,7 @@ const evaluateCV = async (req, res) => {
       return res.status(404).json({ message: 'Job not found.' });
     }
 
-    const evaluation = await evaluateWithOpenRouter(screeningText(cv), job.responsibilities || job.description, getRequirements(job));
+    const evaluation = await evaluateWithOpenRouter(screeningText(cv), jobScreeningText(job), getRequirements(job));
     const evaluationId = generateId('eval');
 
     const result = {

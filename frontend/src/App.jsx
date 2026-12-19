@@ -8,6 +8,7 @@ import { Archive, BriefcaseBusiness, CalendarDays, CircleCheck, CircleDashed, Ci
 import PublicApplication from './PublicApplication.jsx';
 import ScanWorkspace from './ScanWorkspace.jsx';
 import { FormBuilder, JobPreview } from './FormBuilder.jsx';
+import { jobResponsibilities } from './jobText.js';
 const LoginPage = lazy(() => import('./LoginPage.jsx'));
 const LandingPage = lazy(() => import('./LandingPage.jsx'));
 const CompanyRegistrationPage = lazy(() => import('./CompanyRegistrationPage.jsx'));
@@ -785,7 +786,7 @@ function RichTextEditor({ value, onChange }) {
         contentEditable
         suppressContentEditableWarning
         role="textbox"
-        aria-label="Job description and requirements"
+        aria-label="Job Description"
         aria-multiline="true"
         onInput={(event) => onChange(event.currentTarget.innerHTML)}
         className="min-h-40 p-4 text-sm leading-6 text-slate-700 outline-none [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:text-xl [&_h2]:font-bold [&_li]:ml-5 [&_ul]:list-disc [&_ol]:list-decimal"
@@ -833,6 +834,10 @@ function previewDescription(html) {
   return plainText(html.replace(/<br\s*\/?>|<\/p>|<\/div>|<\/li>/gi, '\n'));
 }
 
+function editorDescription(job) {
+  return sanitizeRichText([job?.description, jobResponsibilities(job)].filter(Boolean).join('<br>'));
+}
+
 function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspaceName, localDemo = false }) {
   const [jobs, setJobs] = useState(() => localDemo ? readPreviewJobs() : []);
   const initial = localDemo ? jobs[0] : null;
@@ -841,7 +846,7 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [title, setTitle] = useState(initial?.title ?? (localDemo ? 'Cloud Engineer' : ''));
-  const [description, setDescription] = useState(initial?.description ?? (localDemo ? 'Build reliable cloud infrastructure for our platform team.' : ''));
+  const [description, setDescription] = useState(() => initial ? editorDescription(initial) : localDemo ? 'Build reliable cloud infrastructure for our platform team.' : '');
   const [companyName, setCompanyName] = useState(initial?.company_name || workspaceName || '');
   const [brandColor, setBrandColor] = useState(initial?.brand_color || primaryBrandColor);
   const [logoFile, setLogoFile] = useState(null);
@@ -854,7 +859,7 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
   const [jobExperience, setJobExperience] = useState(initial?.required_experience || '');
   const [otherRequirements, setOtherRequirements] = useState(initial?.other_requirements.join('\n') || '');
   const [applicationFields, setApplicationFields] = useState(initial?.application_fields || defaultApplicationFields);
-  const [tab, setTab] = useState(localDemo ? 2 : 0);
+  const [tab, setTab] = useState(0);
   const [jobStatus, setJobStatus] = useState(initial?.status || 'active');
   const [previewOnly, setPreviewOnly] = useState(false);
   const [error, setError] = useState('');
@@ -877,7 +882,7 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
   const selectedJob = jobs.find((job) => job.job_id === jobId);
   const loadJobIntoEditor = (job) => {
     setTitle(job?.title || '');
-    setDescription(job?.description || '');
+    setDescription(editorDescription(job));
     setCompanyName(job?.company_name || workspaceName || '');
     setJobLocation(job?.location || '');
     setJobType(job?.job_type || 'Full time');
@@ -1068,7 +1073,7 @@ function JobLinkPage({ setSelectedJobId, primaryBrandColor, companyName: workspa
               <label className="job-builder-field"><span>Location</span><input value={jobLocation} onChange={(event) => setJobLocation(event.target.value)} placeholder="e.g. Hargeisa or Remote" /></label>
               <label className="job-builder-field"><span>Job type</span><select value={jobType} onChange={(event) => setJobType(event.target.value)}><option>Full time</option><option>Part time</option><option>Contract</option><option>Temporary</option><option>Internship</option></select></label>
             </div>
-            <div className="job-builder-field"><span>Description and responsibilities</span><RichTextEditor value={description} onChange={setDescription} /></div>
+            <div className="job-builder-field"><span>Job Description</span><RichTextEditor value={description} onChange={setDescription} /></div>
           </section>
 
           <section className="job-builder-card">

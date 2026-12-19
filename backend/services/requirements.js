@@ -1,4 +1,24 @@
 const { criterionMatches } = require('./openRouterService');
+const plainText = (value) => String(value || '')
+  .replace(/<br\s*\/?>/gi, '\n')
+  .replace(/<\/(p|div|h[1-6]|li)>/gi, '\n')
+  .replace(/<[^>]*>/g, '')
+  .replace(/&nbsp;/gi, ' ')
+  .replace(/&amp;/gi, '&')
+  .replace(/&lt;/gi, '<')
+  .replace(/&gt;/gi, '>')
+  .replace(/&quot;/gi, '"')
+  .replace(/&#39;/gi, "'")
+  .trim();
+
+function jobScreeningText(job) {
+  const description = plainText(job.description);
+  const duties = plainText(job.responsibilities);
+  // Legacy jobs stored both HTML and its plain text equivalent.
+  if (description.replace(/\s+/g, '') === duties.replace(/\s+/g, '')) return description;
+  return [description, duties].filter(Boolean).join('\n');
+}
+
 const getRequirements = (job) => ({
   ...(job.rubric?.toObject?.() || job.rubric || {}),
   job_title: job.title,
@@ -8,7 +28,7 @@ const getRequirements = (job) => ({
   required_experience: job.required_experience || '',
   education_requirements: job.education_requirements || [],
   other_requirements: job.other_requirements || [],
-  responsibilities: job.responsibilities || job.description || '',
+  responsibilities: jobScreeningText(job),
   experience_requirements: job.required_experience ? [job.required_experience] : [],
 });
 
@@ -28,4 +48,4 @@ const analyzeRequirements = (cvText, requirements) => {
   };
 };
 
-module.exports = {getRequirements, analyzeRequirements};
+module.exports = {jobScreeningText, getRequirements, analyzeRequirements};

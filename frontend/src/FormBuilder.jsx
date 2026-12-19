@@ -44,9 +44,18 @@ export function FormBuilder({ fields, setFields }) {
       const update = patch => setFields(fields.map(item => item === field ? {...item,...patch} : item));
       const selected = active === field.id;
       return <div key={field.id}>
+        <div className="fb-field-row">
         <button className="fb-item" type="button" aria-expanded={selected} onClick={() => { open(selected ? null : field.id); pick(false); }}>
           <span><Icon size={17}/></span><b>{field.label || name}{field.required && <em> *</em>}</b><small>{name}</small><Pencil size={14}/>
         </button>
+        {locked ? <small className="fb-core">Required for screening</small> :
+          <button className="fb-delete" type="button" aria-label={'Delete ' + (field.label || name)}
+            onClick={() => {
+              remember({field,index});
+              setFields(fields.filter(f => f !== field));
+              if (selected) open(null);
+            }}><Trash2 size={16}/><span>Delete</span></button>}
+        </div>
         {selected && <div className="fb-edit">
           <div className="fb-row"><b>Field settings</b><div className="fb-group">
             <button type="button" aria-label="Move up" disabled={!index} onClick={() => move(index,-1)}><ArrowUp size={15}/></button>
@@ -72,7 +81,6 @@ export function FormBuilder({ fields, setFields }) {
           {field.type!=='section' && <label><input type="checkbox" checked={field.required} disabled={locked} onChange={e=>update({required:e.target.checked})}/> Required{locked && ' for screening'}</label>}
           <div className="fb-row">
             <button type="button" onClick={()=>insert(field.type,field)}><Copy size={14}/> Duplicate</button>
-            {!locked && <button type="button" onClick={()=>{ remember({field,index}); setFields(fields.filter(f=>f!==field)); open(null); }}><Trash2 size={14}/> Remove</button>}
             <button type="button" className="fb-main" onClick={()=>open(null)}>Done</button>
           </div>
         </div>}
