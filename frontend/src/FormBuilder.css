@@ -55,12 +55,17 @@
 .fb .fb-item {width:100%;justify-content:flex-start;gap:11px;padding:10px;border-color:transparent;margin-block:2px;text-align:left}
 .fb-item span,.fb-cover :is(strong,img) {display:grid;place-items:center;width:37px;height:37px;flex:none;background:var(--mist);color:var(--violet);border-radius:11px}
 .fb-item b {flex:1;min-width:0;font-weight:600}
-.fb-field-row {display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:6px;align-items:center;container-type:inline-size}
-.fb .fb-core {text-align:center;line-height:1.35}
+.fb-field-row {display:flex;gap:6px;align-items:center;container-type:inline-size}
+.fb .fb-field-row .fb-item {flex:1;min-width:0}
+.fb .fb-field-row .fb-requirement {flex:0 0 100px;margin:0;padding:9px 6px;font-size:13px;cursor:pointer}
 .fb .fb-delete {color:#b42342;border-color:#f1ccd4;padding:9px 6px}
 .fb .fb-delete:hover {color:#971636;background:#fff1f3;border-color:#e697a8}
-@container (max-width:440px) {
+@container (max-width:510px) {
   .fb-item small {display:none}
+}
+@container (max-width:410px) {
+  .fb-delete span,.fb-item span {display:none}
+  .fb .fb-delete {padding:10px}
 }
 .fb em {color:#c63453;font-style:normal}
 .fb-menu {display:grid;grid-template-columns:1fr 1fr;gap:6px}

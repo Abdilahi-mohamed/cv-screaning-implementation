@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, Check, CircleHelp, GitCompareArrows, ListOrdered, Search, ScanLine, FileText } from 'lucide-react';
 import './CandidateRankings.css';
+import CandidateProfile from './CandidateProfile';
 
 const labels = {
   skills:'Skills',experience:'Experience',education:'Qualifications',communication:'Communication',
@@ -91,8 +92,8 @@ function Compare({row,others}) {
   </div>;
 }
 
-export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect,onOpen,onQuestions,onResults,demo=false}) {
-  const [tab,setTab]=useState('Score');
+export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect,onOpen,onQuestions,onResults,demo=false,api,jobId,asset=url=>url,emailConfigured}) {
+  const [tab,setTab]=useState('Profile');
   const [query,setQuery]=useState('');
   const visible=demo?rows.filter(x=>[x.candidate_name,...x.matched_requirements].join(' ').toLowerCase().includes(query.toLowerCase().trim())):rows;
   const row=visible.find(x=>x.cv_id===selectedId) || visible[0];
@@ -107,10 +108,10 @@ export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect
         <div className="cr-line"><h2><ListOrdered size={19}/> Candidates</h2><span className="cr-count">{visible.length}</span></div>
         {demo && <label className="cr-search"><Search size={16}/><input type="search" placeholder="Search name or matched skill" aria-label="Search candidates" value={query} onChange={e=>setQuery(e.target.value)}/></label>}
         <div className="cr-list">
-          {visible.map(x=><button key={x.cv_id} type="button" aria-pressed={x===row} onClick={()=>onSelect(x.cv_id)}>
+          {visible.map(x=><button key={x.cv_id} type="button" aria-pressed={x===row} onClick={()=>{setTab('Profile');onSelect(x.cv_id);}}>
             <span className="cr-pos">{scored(x)?'#'+rank.get(x.score):'—'}</span>
             <span className="cr-badge">{initials(x.candidate_name)}</span>
-            <span className="cr-name"><b>{x.candidate_name}</b><small>{!scored(x)?'Awaiting score':demo&&!x.status?x.matched_requirements.length+' criteria matched':statuses[x.status] || 'Needs review'}</small></span>
+            <span className="cr-name"><b>{x.candidate_name}</b><small>{!scored(x)?(x.scan_report?.engine==='Manual review'?'Manual review':'Awaiting score'):demo&&!x.status?x.matched_requirements.length+' criteria matched':statuses[x.status] || 'Needs review'}</small></span>
             <strong>{scored(x)?fmt(x.score):'—'}</strong>
           </button>)}
         </div>
@@ -123,12 +124,14 @@ export default function CandidateRankings({rows,allRows=rows,selectedId,onSelect
             <h2>{row.candidate_name}</h2><small>{demo?'Cloud Engineer':row.email}{row.uploaded_at?' · '+new Date(row.uploaded_at).toLocaleDateString():''}</small></div>
           {scored(row) && <div className="cr-ring" style={{'--score':row.score+'%'}}><strong>{fmt(row.score)}</strong></div>}
         </div>
-        {scored(row)?<>
-          <div className="cr-tabs">{['Score','Evidence','Compare'].map(name=><button type="button" key={name} disabled={name==='Compare'&&!others.length} aria-pressed={section===name} onClick={()=>setTab(name)}>
+        {scored(row) && <div className="cr-tabs">{['Profile','Score','Evidence','Compare'].map(name=><button type="button" key={name} disabled={name==='Compare'&&!others.length} aria-pressed={section===name} onClick={()=>setTab(name)}>
             {name==='Compare' && <GitCompareArrows size={15}/>}{name==='Score'?'Why '+fmt(row.score)+'?':name}
-          </button>)}</div>
-          {section==='Score'?<Explanation row={row}/>:section==='Evidence'?<Evidence row={row}/>:<Compare row={row} others={others}/>}
-        </>:<p className="cr-note">No score yet. Run the evaluation to include this applicant in the ranking.</p>}
+          </button>)}</div>}
+        {!scored(row) && <p className="cr-note">{row.scan_report?.engine==='Manual review' ? 'No CV was submitted. Review this application manually.' : 'No score yet. Run the evaluation to include this applicant in the ranking.'}</p>}
+        <div hidden={scored(row) && section!=='Profile'}>
+          <CandidateProfile key={row.cv_id} {...{row,asset,demo,api,jobId,emailConfigured}}/>
+        </div>
+        {scored(row) && section!=='Profile' && (section==='Score'?<Explanation row={row}/>:section==='Evidence'?<Evidence row={row}/>:<Compare row={row} others={others}/>)}
         <div className="cr-line cr-end">{scored(row) && <button type="button" onClick={()=>onResults(row.cv_id)}>Screening results</button>}{scored(row) && <button className="cr-open" type="button" onClick={()=>onQuestions(row.cv_id)}>Interview questions <ArrowRight size={15}/></button>}
           <button type="button" onClick={()=>onOpen(row.cv_id)}>{demo?<ScanLine size={16}/>:<FileText size={16}/>}{demo?'Replay scan':'Review application'}<ArrowRight size={15}/></button>
         </div>

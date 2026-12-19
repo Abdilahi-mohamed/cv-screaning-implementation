@@ -21,7 +21,7 @@ export function FormBuilder({ fields, setFields }) {
   const [removed, remember] = useState(null);
   const insert = (type, source) => {
     const id = 'field_' + crypto.randomUUID();
-    const entry = { type, label: types[type][0], required: false, options: [], ...source, id, key: id, locked: false };
+    const entry = { type, label: types[type][0], required: false, options: [], ...source, id, key: id };
     if (source) entry.label += ' copy';
     setFields([...fields, entry]);
     open(id);
@@ -37,6 +37,7 @@ export function FormBuilder({ fields, setFields }) {
     <div className="fb-row"><div><h2>Form builder</h2><small>{fields.length} fields · {fields.filter(f => f.required).length} required</small></div>
       <button type="button" className="fb-main" onClick={() => { pick(!picking); open(null); }}><Plus size={16}/>{picking ? 'Close' : 'Add field'}</button></div>
     {picking && <div className="fb-menu">{Object.entries(types).map(([type,[label,Icon]]) => <button key={type} type="button" onClick={() => insert(type)}><Icon size={16}/>{label}</button>)}</div>}
+    {!fields.length && <p>No fields. Applicants can submit without providing any information.</p>}
     {removed && <button type="button" onClick={() => { const next = fields.slice(); next.splice(removed.index,0,removed.field); setFields(next); remember(null); }}>Undo removal of {removed.field.label}</button>}
     <div>{fields.map((field,index) => {
       const [name, Icon] = types[field.type] || types.text;
@@ -48,13 +49,17 @@ export function FormBuilder({ fields, setFields }) {
         <button className="fb-item" type="button" aria-expanded={selected} onClick={() => { open(selected ? null : field.id); pick(false); }}>
           <span><Icon size={17}/></span><b>{field.label || name}{field.required && <em> *</em>}</b><small>{name}</small><Pencil size={14}/>
         </button>
-        {locked ? <small className="fb-core">Required for screening</small> :
+          {field.type !== 'section' && <select className="fb-requirement" aria-label={'Requirement for ' + (field.label || name)}
+            value={field.required ? 'required' : 'optional'} onChange={e=>update({required:e.target.value==='required'})}>
+            <option value="optional">Optional</option>
+            <option value="required">Required</option>
+          </select>}
           <button className="fb-delete" type="button" aria-label={'Delete ' + (field.label || name)}
             onClick={() => {
               remember({field,index});
               setFields(fields.filter(f => f !== field));
               if (selected) open(null);
-            }}><Trash2 size={16}/><span>Delete</span></button>}
+            }}><Trash2 size={16}/><span>Delete</span></button>
         </div>
         {selected && <div className="fb-edit">
           <div className="fb-row"><b>Field settings</b><div className="fb-group">
@@ -78,7 +83,6 @@ export function FormBuilder({ fields, setFields }) {
             {!locked && <label><input type="checkbox" checked={!!field.multiple} onChange={e=>update({multiple:e.target.checked})}/> Allow multiple files</label>}
           </>}
           <label>Helper text<input placeholder="Optional instructions" value={field.hint || ''} onChange={e=>update({hint:e.target.value})}/></label>
-          {field.type!=='section' && <label><input type="checkbox" checked={field.required} disabled={locked} onChange={e=>update({required:e.target.checked})}/> Required{locked && ' for screening'}</label>}
           <div className="fb-row">
             <button type="button" onClick={()=>insert(field.type,field)}><Copy size={14}/> Duplicate</button>
             <button type="button" className="fb-main" onClick={()=>open(null)}>Done</button>
@@ -127,7 +131,7 @@ export function JobPreview({fields,company,title,location,logo,color,description
           {fields.map(f=><SampleField key={f.id+f.type+f.accept+f.multiple} field={f}/>)}
           <small>Preview only · Answers and files are not submitted.</small>
           <button className="fb-apply" type="submit">Test application →</button>
-          {tested && <p role="status">All required fields are complete. No data was sent.</p>}
+          {tested && <p role="status">Form validated. No data was sent.</p>}
         </form></> :
         <><h2>About the role</h2><div className="fb-description">{description || 'Your job description will appear here.'}</div>
           <h2>Requirements</h2><ul>{requirements.filter(Boolean).map((x,i)=><li key={i}>{x}</li>)}</ul>

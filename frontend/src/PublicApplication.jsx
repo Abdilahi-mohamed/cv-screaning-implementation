@@ -86,7 +86,7 @@ export default function PublicApplication({job=example,defaults=[],startOnForm=f
   const [copied,setCopied]=useState(false);
   const form=useRef(null);
   const top=useRef(null);
-  const fields=job.application_fields?.length?job.application_fields:defaults;
+  const fields=job.application_fields ?? defaults;
   const color=/^#[\da-f]{6}$/i.test(job.brand_color)?job.brand_color:'#503cc7';
   const company=job.company_name || 'Careers';
   const skills=job.required_skills?.length?job.required_skills:job.rubric?.must_have || [];
@@ -143,14 +143,14 @@ export default function PublicApplication({job=example,defaults=[],startOnForm=f
           {skills.length>0 && <><h3>Required skills</h3><div className="pa-options">{skills.map((s,i)=><span key={i}>{s}</span>)}</div></>}
           {requirements.length>0 && <><h3>Requirements</h3><ul>{requirements.map((r,i)=><li key={i}>{r}</li>)}</ul></>}
         </article>
-        <aside className="pa-panel"><h2>Before you apply</h2><p>Have these documents ready.</p>
+        <aside className="pa-panel"><h2>Before you apply</h2><p>{documents.length ? 'You can attach the following documents.' : 'No documents needed.'}</p>
           {documents.map(f=><div className="pa-doc" key={f.key}><Paperclip size={17}/><div>{f.label}{!f.required && ' (optional)'}<small>{accepted(f).join(' · ')}</small></div></div>)}
           <button className="pa-primary" onClick={()=>move(1)}>Apply now <ArrowRight size={18}/></button>
           {demo && <small>Practice only. Nothing will be sent.</small>}
         </aside>
       </div>}
       {step<3 && <form ref={form} hidden={step!==1} className="pa-panel" onSubmit={prepare}>
-        <h2>Application form</h2><p>Fields marked <i>*</i> are required.{demo?' Use sample data for this local test.':''}</p>
+        <h2>Application form</h2><p>{fields.some(f=>f.required) ? <>Fields marked <i>*</i> are required.</> : fields.length ? 'All fields are optional.' : 'No information is required to apply.'}{demo?' Use sample data for this local test.':''}</p>
         {demo && job===example && !sample && <button type="button" className="pa-sample" onClick={()=>{
           const inputs=form.current.elements;
           for(const [key,value] of Object.entries({candidate_name:'Amina Hassan',candidate_email:'amina@example.com',candidate_phone:'+252 63 0000000',experience:'4',project:'Automated AWS releases with Terraform.'})) {

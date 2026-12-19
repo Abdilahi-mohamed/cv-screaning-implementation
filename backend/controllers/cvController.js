@@ -1,4 +1,4 @@
-const {validateApplication, isUploadField} = require('../services/applicationValidation');
+const { applicationFieldsFor, validateApplication, isUploadField } = require('../services/applicationValidation');
 const {scanApplication,beginScan} = require('../services/applicationScan');
 const mongoose = require('mongoose');
 const fs = require('fs');
@@ -21,16 +21,6 @@ const { generateId } = require('../utils/helpers');
 const { buildDocumentRecord, sanitizeFileName, documentRoot } = require('../services/documentService');
 
 const useMemory = () => mongoose.connection.readyState !== 1;
-
-const defaultApplicationFields = [
-  { id: 'candidate_name', key: 'candidate_name', label: 'Full name', type: 'text', required: true },
-  { id: 'candidate_email', key: 'candidate_email', label: 'Email address', type: 'email', required: true },
-  { id: 'candidate_phone', key: 'candidate_phone', label: 'Phone number', type: 'tel', required: true },
-  { id: 'candidate_linkedin', key: 'candidate_linkedin', label: 'LinkedIn profile', type: 'url', required: false },
-  { id: 'cv_file', key: 'cv_file', label: 'CV or resume', type: 'file', required: true },
-  { id: 'certificate_file', key: 'certificate_file', label: 'Certificate', type: 'file', required: true },
-  { id: 'kur_file', key: 'kur_file', label: 'KUR image', type: 'file', required: true },
-];
 
 const getDocumentFile = (req, file, fieldName) => {
   if (!file) return null;
@@ -59,12 +49,13 @@ const uploadApplication = async (req, res) => {
     const { job_id, jobId } = req.body;
     const targetJobId = req.params?.jobId || job_id || jobId;
     const candidateData = normalizeCandidate(req.body);
-    const candidateName = candidateData.candidate_name;
+    const cvId = generateId('cv');
+    const candidateName = candidateData.candidate_name || 'Applicant ' + cvId;
     const candidateEmail = candidateData.candidate_email;
     const candidatePhone = candidateData.candidate_phone;
 
-    if (!targetJobId || !candidateName || !candidateEmail) {
-      return res.status(400).json({ message: 'Job ID, full name and email are required.' });
+    if (!targetJobId) {
+      return res.status(400).json({ message: 'Job ID is required.' });
     }
     if (!useMemory()) {
       const settings = await SystemSetting.findOne({ key: 'platform' }).select('allow_public_applications');
@@ -73,7 +64,7 @@ const uploadApplication = async (req, res) => {
       }
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidateEmail)) {
+    if (candidateEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidateEmail)) {
       return res.status(400).json({ message: 'Please provide a valid email address.' });
     }
 
@@ -97,30 +88,26 @@ const uploadApplication = async (req, res) => {
       }
     }
 
-    const applicationFields = Array.isArray(job.application_fields) && job.application_fields.length
-      ? job.application_fields
-      : defaultApplicationFields;
+    const applicationFields = applicationFieldsFor(job);
     const getFile = (key) => files.find((file) => file.fieldname === key) || null;
     const cvFile = getFile('cv_file');
     const certificateFile = getFile('certificate_file');
     const kurFile = getFile('kur_file');
-    if (!cvFile) return res.status(400).json({ message: 'Please attach your CV.' });
     const invalid = validateApplication(applicationFields, req.body, files);
     if (invalid) return res.status(400).json({message:invalid});
 
-    const cvId = generateId('cv');
     scan = beginScan(targetJobId, cvId, candidateName);
     const {cv_text:extractedText,scan_report,text,requirements,match}=await scanApplication({
       job,fields:applicationFields,body:req.body,files,advance:scan.advance,
     });
 
-    if (!extractedText.trim()) {
+    if (cvFile && !extractedText.trim()) {
       return res.status(400).json({ message: 'Could not read text from the uploaded CV. Please upload a text-based PDF or Word document.' });
     }
 
     const jobDescription = jobScreeningText(job);
-    const similarity = computeJobSimilarity(text, jobDescription, requirements);
-    const evaluation = await evaluateWithOpenRouter(text, jobDescription, requirements);
+    const similarity = cvFile ? computeJobSimilarity(text, jobDescription, requirements) : 0;
+    const evaluation = cvFile ? await evaluateWithOpenRouter(text, jobDescription, requirements) : null;
     scan.advance(4);
     const applicationResponses = {};
     for (const field of applicationFields) {
@@ -150,7 +137,7 @@ const uploadApplication = async (req, res) => {
       application_documents: applicationDocuments,
       scan_report,
       cv_text: extractedText,
-      cv_file_name: sanitizeFileName(cvFile.originalname || 'cv'),
+      cv_file_name: cvFile ? sanitizeFileName(cvFile.originalname || 'cv') : '',
       certificate_file_name: certificateFile ? sanitizeFileName(certificateFile.originalname) : '',
       kur_file_name: kurFile ? sanitizeFileName(kurFile.originalname) : '',
       documents: {
@@ -159,11 +146,11 @@ const uploadApplication = async (req, res) => {
         kur: buildDocumentRecord(kurFile, 'kur'),
       },
       similarity_score: similarity,
-      status: 'evaluated',
+      status: evaluation ? 'evaluated' : 'pending',
       uploaded_at: new Date().toISOString(),
     };
 
-    const evaluationRecord = {
+    const evaluationRecord = evaluation && {
       evaluation_id: generateId('eval'),
       cv_id: cvId,
       job_id: targetJobId,
@@ -178,13 +165,13 @@ const uploadApplication = async (req, res) => {
 
     if (useMemory()) {
       getStore().cvs.unshift(record);
-      getStore().evaluations.unshift(evaluationRecord);
-      return res.status(201).json({cv_id:record.cv_id,job_id:targetJobId,status:'evaluated'});
+      if (evaluationRecord) getStore().evaluations.unshift(evaluationRecord);
+      return res.status(201).json({cv_id:record.cv_id,job_id:targetJobId,status:record.status});
     }
 
     const cv = await CV.create(record);
-    await Evaluation.create(evaluationRecord);
-    return res.status(201).json({cv_id:cv.cv_id,job_id:targetJobId,status:'evaluated'});
+    if (evaluationRecord) await Evaluation.create(evaluationRecord);
+    return res.status(201).json({cv_id:cv.cv_id,job_id:targetJobId,status:record.status});
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Unable to upload application.' });
   } finally {

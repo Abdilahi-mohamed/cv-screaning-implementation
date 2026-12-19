@@ -64,9 +64,11 @@ export default function InterviewQuestions({jobs=[],selectedJobId,setSelectedJob
   const [busy,setBusy] = useState(false);
 
   async function generate() {
+    if (busy || !row) return;
     setError('');
     setBusy(true);
     try {
+      if (preview) await new Promise(resolve=>setTimeout(resolve,800));
       const questions = preview ? previewQuestions(row,row.questions?.[0]?.question?.startsWith('Walk me')) :
         (await axios.post(api+'/evaluations/'+jobId+'/candidates/'+row.cv_id+'/questions')).data.questions;
       if (!questions?.length) throw new Error();
@@ -158,7 +160,7 @@ function Guide({row,title,busy,generate,scheduleKey}) {
         <button>Save</button>
       </form>}
     </div>
-    {!questions.length ? <div className="sc-card iq-empty"><Sparkles size={30}/><h2>{busy?'Preparing questions…':'Build a tailored interview'}</h2>
+    {busy ? <QuestionLoading name={row.candidate_name}/> : !questions.length ? <div className="sc-card iq-empty"><Sparkles size={30}/><h2>Build a tailored interview</h2>
       <p>Use the CV and {title} requirements to explore practical skills, clarify gaps and plan follow-up questions.</p></div> :
       <>
         <div className="sc-actions iq-tabs">{groups.map(g=><button key={g} aria-pressed={filter===g} onClick={()=>setFilter(g)}>{g} {questions.filter(q=>g==='All'||group(q)===g).length}</button>)}</div>
@@ -175,4 +177,10 @@ function Guide({row,title,busy,generate,scheduleKey}) {
           </article>)}
       </>}
   </section>;
+}
+
+export function QuestionLoading({name}) {
+  return <div role="status" className="iq-generating">
+    <span aria-hidden="true"/> Generating interview questions for {name}…
+  </div>;
 }

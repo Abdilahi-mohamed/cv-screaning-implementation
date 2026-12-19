@@ -12,6 +12,7 @@ const jobSchema = new mongoose.Schema({
   company_name: { type: String, default: '' },
   brand_color: { type: String, default: '#2563eb' },
   brand_logo_url: { type: String, default: '' },
+  application_fields_configured: { type: Boolean, default: false },
   application_fields: { type: [mongoose.Schema.Types.Mixed], default: [] },
   required_skills: { type: [String], default: [] },
   required_qualifications: { type: [String], default: [] },

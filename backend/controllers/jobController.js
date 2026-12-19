@@ -1,3 +1,4 @@
+const { applicationFieldsFor } = require('../services/applicationValidation');
 const mongoose = require('mongoose');
 const fs = require('fs');
 const path = require('path');
@@ -59,6 +60,7 @@ const createJob = async (req, res) => {
       responsibilities: responsibilities || '',
       company_name: req.company.name,
       brand_color: /^#[0-9a-f]{6}$/i.test(brand_color) ? brand_color : defaultBrandColor,
+      application_fields_configured: Array.isArray(application_fields),
       application_fields: Array.isArray(application_fields) ? application_fields : [],
       required_skills: required_skills || [],
       required_qualifications: required_qualifications || [],
@@ -127,6 +129,7 @@ const updateJob = async (req, res) => {
       rubric: rubric || job.rubric,
       company_name: req.company.name,
       brand_color: /^#[0-9a-f]{6}$/i.test(brand_color) ? brand_color : job.brand_color,
+      application_fields_configured: Array.isArray(application_fields),
       application_fields: Array.isArray(application_fields) ? application_fields : [],
       status: status || job.status || 'active',
     });
@@ -146,7 +149,8 @@ const getJobs = async (req, res) => {
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at)));
     }
 
-    const jobs = await Job.find({ company_id: req.user.company_id }).sort({ created_at: -1 });
+    const jobs = await Job.find({ company_id: req.user.company_id }).sort({ created_at: -1 }).lean();
+    for (const job of jobs) job.application_fields = applicationFieldsFor(job);
     return res.json(jobs);
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Unable to fetch jobs.' });
@@ -177,6 +181,7 @@ const getJobById = async (req, res) => {
         return res.status(404).json({ message: 'Job not found.' });
       }
     }
+    job.application_fields = applicationFieldsFor(job);
     if (canManageJob) {
       return res.json(job);
     }

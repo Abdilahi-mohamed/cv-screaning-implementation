@@ -70,8 +70,8 @@ async function scanApplication({job,fields,body,files,advance}) {
   form.answers=answers.length;
   advance(1);
   const cvFile=files.find(file=>file.fieldname==='cv_file');
-  const cv_text=await extractTextFromFile(path.resolve(cvFile.path));
-  const cv=evidence('CV',cv_text,cvFile.originalname);
+  const cv_text=cvFile ? await extractTextFromFile(path.resolve(cvFile.path)) : '';
+  const cv=evidence('CV',cv_text,cvFile?.originalname || '');
   advance(2);
   const certificates=[];
   for (const file of files) {
@@ -81,7 +81,7 @@ async function scanApplication({job,fields,body,files,advance}) {
     certificates.push(evidence('Certificate',text,file.originalname));
   }
   advance(3);
-  const scan_report={form,cv,certificates,criteria,weights:requirements.weights,engine:openRouterConfigured?'OpenRouter':'Local rules'};
+  const scan_report={form,cv,certificates,criteria,weights:requirements.weights,engine:!cvFile?'Manual review':openRouterConfigured?'OpenRouter':'Local rules'};
   const text=screeningText({cv_text,scan_report});
   return {cv_text,scan_report,text,requirements,match:analyzeRequirements(text,requirements)};
 }

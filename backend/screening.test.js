@@ -8,6 +8,7 @@ const JSZip = require('jszip');
 const database = 'cv_test_' + randomUUID();
 process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/' + database;
 process.env.OPENROUTER_API_KEY = '';
+process.env.SMTP_HOST = '';
 const app = require('./server');
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
@@ -90,10 +91,58 @@ test('HR login, public application, persistent ranking and shortlist', async t =
     assert.equal(ranking[0].cv_id, cv_id);
     assert.ok(Number.isFinite(ranking[0].score));
     assert.ok(ranking[0].scan_report.cv.matches.includes('Kotlin'));
+    const path = '/cvs/' + job_id + '/candidates/' + cv_id + '/email';
+    const mail = { subject: 'Interview', message: 'Are you available tomorrow?', to: 'other@example.org' };
+    const post = (url, body, session = cookie) => fetch(api + url, {
+      method: 'POST', headers: { cookie: session, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    assert.equal((await post(path, mail, '')).status, 401);
+    assert.equal((await post(path, mail)).status, 503);
+    assert.equal((await post(path.replace(cv_id, 'missing'), mail)).status, 404);
+    assert.equal((await post(path, { ...mail, subject: 'Hi\nBcc: other@example.org' })).status, 400);
+    const sent = [];
+    t.mock.method(require('nodemailer'), 'createTransport', () => ({
+      sendMail: async envelope => sent.push(envelope),
+    }));
+    Object.assign(process.env, { SMTP_HOST: 'mock.invalid', SMTP_USER: 'hr@example.org', SMTP_PASSWORD: 'test' });
+    await request(path, mail);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to.address, 'test@example.org');
+    assert.equal(sent[0].text, mail.message);
     t.diagnostic('Local score ' + ranking[0].score + ' for ' + ranking[0].scan_report.cv.matches.join(', '));
     await request('/feedback', { job_id, cv_id, decision: 'shortlist' });
     assert.equal((await request(job + '/dashboard')).stats.shortlisted, 1);
   } finally {
     await request('/cvs/' + job_id + '/candidates/' + cv_id, undefined, 'DELETE');
   }
+
+  const apply = '/cvs/' + job_id + '/apply';
+  const submit = (data) => fetch(api + apply, { method: 'POST', body: data });
+  const missing = new FormData();
+  missing.set('candidate_name', 'Test Candidate');
+  missing.set('candidate_email', 'test@example.org');
+  assert.equal((await submit(missing)).status, 400);
+
+  const optional = fields.map(field => ({ ...field, required: false }));
+  await request('/jobs/' + job_id, { ...job, application_fields: optional }, 'PUT');
+  const invalid = new FormData();
+  invalid.set('candidate_email', 'invalid');
+  assert.equal((await submit(invalid)).status, 400);
+  const anonymous = await request(apply, new FormData());
+  assert.equal(anonymous.status, 'pending');
+  const noEmail = await fetch(api + '/cvs/' + job_id + '/candidates/' + anonymous.cv_id + '/email', {
+    method: 'POST', headers: { cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subject: 'Hello', message: 'Interview invitation' }),
+  });
+  assert.equal(noEmail.status, 400);
+
+  await request('/jobs/' + job_id, { ...job, application_fields: [] }, 'PUT');
+  assert.deepEqual((await request('/jobs'))[0].application_fields, []);
+  assert.deepEqual((await (await fetch(api + '/jobs/' + job_id)).json()).application_fields, []);
+  const empty = await request(apply, new FormData());
+  assert.equal(empty.status, 'pending');
+  const { ranking } = await request('/jobs/' + job_id + '/ranking');
+  assert.equal(ranking.length, 2);
+  assert.notEqual(ranking[0].candidate_name, ranking[1].candidate_name);
+  assert.ok(ranking.every(row => row.score === null));
 });

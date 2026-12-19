@@ -42,7 +42,7 @@ const analyzeJobCVs = async (req, res) => {
   try {
     const job = await loadJob(req.params.jobId);
     if (!job) return res.status(404).json({ message: 'Job not found.' });
-    const cvs = await loadCVs(req.params.jobId);
+    const cvs = (await loadCVs(req.params.jobId)).filter(cv => cv.cv_text?.trim());
     if (!cvs.length) return res.status(400).json({ message: 'Upload at least one CV before starting the evaluation.' });
 
     const requirements = getRequirements(job);
@@ -278,6 +278,7 @@ const evaluateCV = async (req, res) => {
       return res.status(404).json({ message: 'Job not found.' });
     }
 
+    if (!cv.cv_text?.trim()) return res.status(400).json({ message: 'No CV to score. Review this application manually.' });
     const evaluation = await evaluateWithOpenRouter(screeningText(cv), jobScreeningText(job), getRequirements(job));
     const evaluationId = generateId('eval');
 
